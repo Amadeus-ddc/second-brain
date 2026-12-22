@@ -2,7 +2,7 @@
   <img src="tools/mempalace/web/mark.svg" alt="" width="64">
   <h1>第二大脑 · Second Brain</h1>
   <p>早晨看一页待办，过几周也能找回当初做决定的依据。</p>
-  <p><a href="#三分钟试用">开始试用</a>　·　<a href="docs/architecture.md">架构与数据流</a>　·　<a href="docs/sources.md">接入自己的来源</a>　·　<a href="docs/briefing.md">自动整理要点</a></p>
+  <p><a href="#给-ai-助手的操作说明">交给 AI</a>　·　<a href="#三分钟试用">开始试用</a>　·　<a href="docs/architecture.md">架构与数据流</a>　·　<a href="docs/sources.md">接入自己的来源</a>　·　<a href="docs/briefing.md">自动整理要点</a></p>
 </div>
 
 <picture>
@@ -13,6 +13,21 @@
 一个以本地 Markdown 为基础的个人工作台。把散落在不同地方的日报、项目笔记和对话结论放在一起读。笔记可以直接用文本编辑器或 Obsidian 打开，索引由 SQLite 在本机生成。
 
 **Local-first personal knowledge desk.** Read a daily brief, trace decisions to their sources, and resume a project from dated notes. Try `python3 start.py demo` with Python 3.10+. The demo uses fictional data. No account or model key is required. The interface and guides are in Simplified Chinese.
+
+## 给 AI 助手的操作说明
+
+把下面这句话发给能操作你电脑的 AI 即可。
+
+> 请按 https://github.com/Amadeus-ddc/second-brain 的 README 帮我在本机跑通示例，打开今日汇总，带我看一条要点和它的来源。先别接入我的私人资料。
+
+**如果你是接手仓库的 AI**，只收到链接时，先用一句话说明它能做什么，问用户想试用、接入资料还是了解架构。目标已明确就直接开始。只想了解架构时，读[架构图和源码入口](docs/architecture.md)，沿着「报告 → 要点 → 原文」讲一个例子，无需安装。
+
+1. **准备环境。** 复用已有仓库，或克隆到新目录。进入含 `start.py` 的根目录，确认 Python 3.10+。下文用 `python3`，Windows 换成 `py -3`。启动器会按需在项目内安装 PyYAML，试用无需模型密钥。
+2. **验证示例。** 运行 `python3 start.py --demo check`，确认 `ok` 为 `true`。再运行 `python3 start.py --demo briefing status`，确认 `current` 为 `true` 且 `items` 大于 0。仅提示缺少可选语义模型时，全文检索仍可用。
+3. **打开首页。** 在用户电脑上运行 `python3 start.py demo`，保持进程运行。引导用户点开第一条要点下的「邮箱日报」和「微信群聊」，看看两条消息如何合成一个待办。
+4. **按需接入个人资料。** 用户明确要求使用自己的资料时，停止示例，核对 `BRAIN_VAULT` 或默认的 `vault/`，运行 `python3 start.py open`。按[来源指南](docs/sources.md)接入指定的报告，核对日期和栏目，再按需[配置每日要点](docs/briefing.md)。不要自行扫描聊天记录、覆盖已有资料或把私人内容上传到外部服务。
+
+告诉用户实际验证了什么、下次怎么打开、如何用 Ctrl+C 停止服务。若无法操作用户电脑，按其系统给出[本机试用步骤](#三分钟试用)。不要公开端口或转发含临时凭据的启动链接。
 
 ## 三分钟试用
 
