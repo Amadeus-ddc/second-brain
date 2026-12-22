@@ -1,0 +1,4 @@
+interface:
+  display_name: "第二大脑 · 首次配置"
+  short_description: "按需接入日报、微信摘要、对话和笔记，并在本机验证结果"
+  default_prompt: "用 $second-brain-setup 帮我配置第二大脑，先问我想接入哪些资料，再逐项接通并验证。"

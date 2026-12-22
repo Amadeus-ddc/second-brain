@@ -116,6 +116,7 @@ def _scheduled(home, key, task_id):
         body = report(key, raw, task_id)
         if body and day not in issues:
             issues[day] = _issue(key, day, body, stamp=stamp[11:16])
+            issues[day].update(via="codex_task", active=active)
     return issues, active
 
 
@@ -138,6 +139,7 @@ def _wechat(folder, issues, errors):
             for key, body in sections.items():
                 if body:
                     issues[key][day] = _issue(key, day, body, intro=intro)
+                    issues[key][day]["via"] = "wechat_daily"
                 else:
                     errors[key][day] = "晨报里没有找到这个栏目，请核对原稿。"
         except answers.ERRORS:
@@ -175,6 +177,7 @@ class Morning:
                     if not body:
                         raise ValueError
                     issues[key][day] = _issue(key, day, body)
+                    issues[key][day]["via"] = "file"
                     errors[key].pop(day, None)
                 except answers.ERRORS:
                     errors[key][day] = "无法读取本期 Markdown，请核对文件、大小和日期。"
@@ -228,6 +231,7 @@ class Morning:
                 try:
                     page = self.library.read(value["path"], for_web=True)
                     value = _issue(key, day, page["body"], path=value["path"])
+                    value["via"] = "wiki"
                 except answers.ERRORS:
                     errors[key][day] = "这期日报暂时无法打开。"
                     value = None

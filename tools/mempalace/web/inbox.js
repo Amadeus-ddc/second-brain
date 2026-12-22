@@ -251,8 +251,8 @@ export async function edition(params) {
   return `<div class="dispatch">${top}<div class="dispatch-layout">${rail(issue, params.find ? '' : selected?.key || '', params)}<div class="dispatch-content">${content}</div></div></div>`
 }
 
-const sourceName = (kind) => (kind === 'codex' ? 'Codex' : 'Claude')
-const dialogLabel = (info) => sourceName(info.source) + (info.via === 'T3' ? ' · T3' : '')
+const dialogNames = { codex: 'Codex', claude: 'Claude', other: '其他对话' }
+const dialogLabel = (info) => dialogNames[info.source] + (info.via === 'T3' ? ' · T3' : '')
 async function thread(params) {
   const {
     thread: info,
@@ -287,7 +287,7 @@ export async function conversations(params) {
   )
   if (params.id) return `<div class="dispatch">${top}${await thread(params)}</div>`
   const { threads, unavailable } = await api('personal/dialogs')
-  if (['codex', 'claude'].includes(params.source)) sourceFilter = params.source
+  if (Object.hasOwn(dialogNames, params.source)) sourceFilter = params.source
   const rows = threads
     .map(
       (t) => `<a href="${h(route('chats', { id: t.id }))}" class="dialog-row" data-via="${t.source}">
@@ -297,7 +297,7 @@ export async function conversations(params) {
     .join('')
   return `<div class="dispatch">${top}<div class="threads">
       <div class="thread-filter"><input id="dialog-name" type="search" autocomplete="off" placeholder="按对话标题查找" aria-label="按对话标题查找" value="${h(titleFilter)}">
-      <select id="dialog-source" aria-label="对话来源">${option('', '全部来源', sourceFilter)}${option('codex', 'Codex', sourceFilter)}${option('claude', 'Claude', sourceFilter)}</select><span id="thread-count"></span></div>
+      <select id="dialog-source" aria-label="对话来源">${option('', '全部来源', sourceFilter)}${Object.entries(dialogNames).map(([key, label]) => option(key, label, sourceFilter)).join('')}</select><span id="thread-count"></span></div>
       <p class="dispatch-hint">按本机最近活动排序。打开一个标题后才读取最终答复。${unavailable.length ? ' 暂时读不到 ' + h(unavailable.join('、')) + '。' : ''}</p>
       <div id="dialog-items">${rows}</div>
       <p id="no-matches" hidden>没有找到匹配的本机对话。</p></div></div>`

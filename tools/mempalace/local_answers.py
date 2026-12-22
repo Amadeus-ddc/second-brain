@@ -12,6 +12,7 @@ from contextlib import closing
 LOCAL = dt.timezone(dt.timedelta(hours=8))
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 PAGE = 12
+EXPORTS = ("codex", "claude", "other")
 ERRORS = (OSError, ValueError, sqlite3.Error, KeyError, TypeError, AttributeError, OverflowError)
 
 
@@ -281,7 +282,7 @@ def _catalogue(home, root, providers):
                     )
             except ERRORS:
                 continue
-    for kind in ("codex", "claude"):
+    for kind in EXPORTS:
         base = root / "answers" / kind
         if not base.is_dir() or base.resolve() != base:
             continue

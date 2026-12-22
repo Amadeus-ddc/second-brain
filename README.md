@@ -16,18 +16,22 @@
 
 ## 给 AI 助手的操作说明
 
-把下面这句话发给能操作你电脑的 AI 即可。
+**第一次用？** 把下面这句话连同链接发给能操作你电脑的 AI。
 
-> 请按 https://github.com/Amadeus-ddc/second-brain 的 README 帮我在本机跑通示例，打开今日汇总，带我看一条要点和它的来源。先别接入我的私人资料。
+> 帮我配置 https://github.com/Amadeus-ddc/second-brain 。请先读仓库里的首次配置技能，问我想接哪些资料。已有的日报、对话和笔记尽量复用。只接我选的内容，先跑通一次，告诉我在哪里看、以后会不会自动更新。
 
-**如果你是接手仓库的 AI**，只收到链接时，先用一句话说明它能做什么，问用户想试用、接入资料还是了解架构。目标已明确就直接开始。只想了解架构时，读[架构图和源码入口](docs/architecture.md)，沿着「报告 → 要点 → 原文」讲一个例子，无需安装。
+**接手的 AI 请先读 [首次配置技能](.agents/skills/second-brain-setup/SKILL.md)**。没有技能加载器也可以直接读这个 Markdown。只收到仓库链接时，先问用户想试用、配置自己的资料，还是[了解架构](docs/architecture.md)。目标明确就直接开始。不要把示例中的六个栏目当作用户已经接好的服务。
 
-1. **准备环境。** 复用已有仓库，或克隆到新目录。进入含 `start.py` 的根目录，确认 Python 3.10+。下文用 `python3`，Windows 换成 `py -3`。启动器会按需在项目内安装 PyYAML，试用无需模型密钥。
-2. **验证示例。** 运行 `python3 start.py --demo check`，确认 `ok` 为 `true`。再运行 `python3 start.py --demo briefing status`，确认 `current` 为 `true` 且 `items` 大于 0。仅提示缺少可选语义模型时，全文检索仍可用。
-3. **打开首页。** 在用户电脑上运行 `python3 start.py demo`，保持进程运行。引导用户点开第一条要点下的「邮箱日报」和「微信群聊」，看看两条消息如何合成一个待办。
-4. **按需接入个人资料。** 用户明确要求使用自己的资料时，停止示例，核对 `BRAIN_VAULT` 或默认的 `vault/`，运行 `python3 start.py open`。按[来源指南](docs/sources.md)接入指定的报告，核对日期和栏目，再按需[配置每日要点](docs/briefing.md)。不要自行扫描聊天记录、覆盖已有资料或把私人内容上传到外部服务。
+| 用户想看什么 | AI 可以怎么帮忙 |
+| --- | --- |
+| 先看看效果 | [跑虚构示例](#三分钟试用)，无需账号 |
+| AIHOT 资讯 | 运行 `python3 start.py sources aihot`，将当期日报放入「每日阅读」。问实时新闻也可用[随仓库提供的技能](.agents/skills/aihot/SKILL.md) |
+| 微信群和公众号 | 复用[现有晨报](docs/sources.md#从微信开始)，或用用户已授权的工具整理指定来源 |
+| 邮件、课程和周报 | 连接[已有定时总结](docs/sources.md#复用定时总结)，或让现有助手把结果写到个人库 |
+| 其他 AI 的回答 | [只导入选中的结论](docs/sources.md#手动放入对话结论)，也可自选接入本机 Codex、Claude Code 或 T3 |
+| 已有知识库 | 先[导入一篇笔记](docs/sources.md#导入已有笔记)，验证能搜到，再按需扩展 |
 
-告诉用户实际验证了什么、下次怎么打开、如何用 Ctrl+C 停止服务。若无法操作用户电脑，按其系统给出[本机试用步骤](#三分钟试用)。不要公开端口或转发含临时凭据的启动链接。
+只有 AIHOT 日报可直接匿名获取。其他栏目要有自己的来源。个人库运行 `python3 start.py sources status` 可查[接入情况](docs/sources.md#核对和断开)。**导入一期不会新建定时任务。** Windows 将 `python3` 换成 `py -3`。
 
 ## 三分钟试用
 
@@ -50,6 +54,8 @@ py -3 start.py demo
 ```
 
 浏览器会打开一个只监听本机的页面。保留终端，结束时按 Ctrl+C。首次打开需要联网安装依赖时，请等安装完成。下载版若没有可执行权限，在 macOS 或 Linux 上用 `python3 start.py demo`。
+
+AI 可先运行 `python3 start.py --demo check` 和 `python3 start.py --demo briefing status`，核对 `ok`、`current` 为真且 `items` 大于 0。只有远程沙箱时，给出对应系统的本机步骤，说明实际验证范围。不要转发含临时凭据的启动链接。
 
 ### 先试这三件事
 
@@ -74,7 +80,7 @@ py -3 start.py demo
 | 让自己的 AI 每天提炼重点 | 复制[定时任务提示词](docs/briefing.md)，也可以自己编写归纳程序 |
 | 用其他工具查资料 | 配置[只读 MCP](docs/architecture.md#只读-mcp) 或直接使用命令行 |
 
-公开版自带阅读器和整理接口。它读取已经生成的报告。邮件、微信和课程系统的登录、采集、模型调用与定时器由使用者自行选择。没有绑定作者的邮箱、群聊、自动化任务或云端服务。
+邮箱、微信和课程系统的登录、采集、模型调用与定时器由使用者自行选择。项目不附带作者的账号或自动化任务。
 
 ## 常用命令
 
@@ -105,4 +111,4 @@ node --test tools/mempalace/tests/test_web.mjs
 
 建议在独立虚拟环境中运行测试。前端是浏览器原生 ES 模块，无打包步骤，只有前端测试用到 Node.js。欢迎用合成样例提交 Issue 和 PR，避免贴出真实日志、启动链接、私信或带账号信息的截图。
 
-[MIT License](LICENSE)
+本项目采用 [MIT License](LICENSE)。随附的 [AIHOT 技能](.agents/skills/aihot/SKILL.md) 由 Virxact 提供，保留[原始 MIT 许可证](.agents/skills/aihot/LICENSE)。服务和资讯内容另见 [AIHOT 使用规则](https://aihot.news/terms)。
