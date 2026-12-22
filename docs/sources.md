@@ -62,7 +62,7 @@ python3 start.py sources status --dialogs
 
 ## 导入已有笔记
 
-已有 Obsidian 文件夹或从 Notion 等应用导出的 Markdown 都可以先选一篇。命令只读取指定文件，跳过符号链接，不修改原件。请在独立个人库中操作。
+从 Obsidian 文件夹或 Notion 导出的 Markdown 中先选一篇。请在独立个人库中操作。导入只复制指定的常规文件，不接受目录或符号链接，不修改原件。
 
 ```sh
 python3 start.py sources add note "读书笔记.md"
@@ -99,7 +99,7 @@ python3 start.py sources link week my-weekly-task
 
 ## 从微信开始
 
-已有单独的晨报目录时，运行 `python3 start.py sources link wechat "/绝对路径/微信晨报"`。该目录里每个 `YYYY-MM-DD.md` 都会参与汇总，格式见下方[晨报示例](#微信晨报格式)。不想连接整个目录，可把选定的群摘要和公众号摘要分开导入。
+已有单独的晨报目录时，运行 `python3 start.py sources link wechat "/绝对路径/微信晨报"`。该目录里每个 `YYYY-MM-DD.md` 都会参与汇总。以「公众号」开头的二级标题归入公众号，其他二级标题归入群聊，见[晨报示例](#微信晨报格式)。只想接入一期时，可把选定的群摘要和公众号摘要分开导入。
 
 ```sh
 python3 start.py sources add groups "群聊摘要.md"
@@ -131,10 +131,9 @@ python3 start.py sources add official "公众号摘要.md"
 }
 ```
 
-- **微信晨报**。用绝对路径或 `~/` 指向已经整理好的 `YYYY-MM-DD.md` 文件夹。以「公众号」开头的二级标题归入公众号，其余二级标题归入群聊。本项目不连接微信数据库，也不收集登录凭据。
-- **Codex 定时任务**。值对应本机 `~/.codex/automations/` 下的任务目录名，适用于有 `target_thread_id` 的任务。读取已完成轮次的最终答复，按主题和日期归栏。可分别使用「邮箱日报」「Canvas」「本周回顾」等标题。
-- **普通对话**。`codex` 使用本机 Codex 会话索引和历史，`claude` 使用 Claude Code 本机主会话，`t3` 使用 T3 的本地记录。启用后，同一台电脑上的其他项目标题也可能出现。只在云端的记录不会自动出现。它们依赖各应用的本机存储结构，应用升级后可能需要调整。
-- **数据边界**。仅对话入口使用 `dialogs`，提炼今日要点时不会将普通对话作为素材。若只想展示选定的对话，请保持 `dialogs` 为空并手动放入结论。移除设置后重启可关闭适配器，先前保存的要点仍在个人目录。
+`wechat_daily` 指向[晨报目录](#从微信开始)。`codex_tasks` 对应[已有任务](#复用定时总结)，需要有 `target_thread_id`。两者都只读已有结果。
+
+`dialogs` 只影响「对话结论」。它可以读本机 Codex 的会话索引与历史、Claude Code 的主会话和 T3 的本地记录。云端独有的记录不会自动出现。应用升级改变存储结构时，可改用[单文件导入](#手动放入对话结论)。
 
 ### 微信晨报格式
 

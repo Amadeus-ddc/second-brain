@@ -4,17 +4,22 @@
 
 ```mermaid
 flowchart TD
-    A["原始材料 raw"] --> B["来源页 wiki/sources"]
+    P["选定的 Markdown 笔记"] -->|sources add note| A["原件 raw"]
+    A --> B["来源页 wiki/sources"]
+    B --> D["编译与检查"]
     B --> C["知识、项目、决策 · Markdown"]
-    C --> D["编译与检查"]
+    C --> D
     D --> E[("SQLite · 全文检索与时间线")]
     E --> F["书桌、CLI、只读 MCP"]
     E --> G["知识库日报"]
-    H["文件报告或明确启用的本机适配器"] --> I["按生成日组合六个栏目"]
+    Q["AIHOT 公开日报"] -->|sources aihot| H["按日期保存的 reports 文件"]
+    H --> I["按生成日组合六个栏目"]
+    R["选定的微信晨报目录或 Codex 定时任务"] -->|sources link| I
     G --> I
-    I --> J["摘录或使用者选择的 AI"]
+    I -->|本机摘录| L["今日汇总"]
+    I --> J["使用者选择的 AI"]
     J --> K["校验引用与来源版本"]
-    K --> L["今日汇总"]
+    K --> L
     M["手动导出的答复或可选对话适配器"] --> N["对话结论 · 点开后才读正文"]
     F --> O["本机阅读状态和手记"]
 ```
@@ -39,7 +44,9 @@ vault/
 └── tmp/mempalace-export/  可重建的索引，包含正文
 ```
 
-`./brain init` 创建目录和起始页。直接编辑 Markdown 后，`./brain sync` 更新目录并按需重新编译，`./brain check` 检查来源、目录、时间线和索引。原始材料与草稿不会自动转为正式笔记。编辑项目时保留 Markdown 中的导航标记。
+`./brain init` 创建目录和起始页。直接编辑 Markdown 后，`./brain sync` 更新目录并按需重新编译，`./brain check` 检查来源、目录、时间线和索引。编辑项目时保留 Markdown 中的导航标记。
+
+直接放进 `raw/` 的文件不会自动编入知识库。[单篇导入](sources.md#导入已有笔记)会保留一份原件并生成默认私密的来源页。放进 `reports/` 的摘要用于汇总，`answers/` 中的结论仅在对话入口按需读取。两者都不会自动进入知识库全文检索。
 
 ## 写一篇笔记
 
@@ -102,6 +109,7 @@ milestones:
 | 功能 | 从这里开始 |
 | --- | --- |
 | 启动与目录选择 | [start.py](../start.py)、[workspace.py](../tools/mempalace/workspace.py)、[starter.py](../tools/mempalace/starter.py) |
+| 文件导入、来源连接与 AIHOT 日报 | [sources.py](../tools/mempalace/sources.py)、[aihot_daily.py](../tools/mempalace/aihot_daily.py) |
 | 编译和校验 | [index-vault.py](../tools/mempalace/index-vault.py)、[verify.py](../tools/mempalace/verify.py) |
 | 搜索和事件 | [catalog.py](../tools/mempalace/catalog.py)、[reader.py](../tools/mempalace/reader.py) |
 | 日期归并与首页要点 | [morning.py](../tools/mempalace/morning.py)、[briefing.py](../tools/mempalace/briefing.py) |

@@ -20,7 +20,7 @@
 
 > 帮我配置 https://github.com/Amadeus-ddc/second-brain 。请先读仓库里的首次配置技能，问我想接哪些资料。已有的日报、对话和笔记尽量复用。只接我选的内容，先跑通一次，告诉我在哪里看、以后会不会自动更新。
 
-**接手的 AI 请先读 [首次配置技能](.agents/skills/second-brain-setup/SKILL.md)**。没有技能加载器也可以直接读这个 Markdown。只收到仓库链接时，先问用户想试用、配置自己的资料，还是[了解架构](docs/architecture.md)。目标明确就直接开始。不要把示例中的六个栏目当作用户已经接好的服务。
+**接手的 AI 请先读 [首次配置技能](.agents/skills/second-brain-setup/SKILL.md)**。可以直接阅读 Markdown，无需安装技能。只收到链接时先问用户想试用、配置自己的资料，还是[了解架构](docs/architecture.md)。目标已明确就直接开始。
 
 | 用户想看什么 | AI 可以怎么帮忙 |
 | --- | --- |
@@ -31,7 +31,7 @@
 | 其他 AI 的回答 | [只导入选中的结论](docs/sources.md#手动放入对话结论)，也可自选接入本机 Codex、Claude Code 或 T3 |
 | 已有知识库 | 先[导入一篇笔记](docs/sources.md#导入已有笔记)，验证能搜到，再按需扩展 |
 
-只有 AIHOT 日报可直接匿名获取。其他栏目要有自己的来源。个人库运行 `python3 start.py sources status` 可查[接入情况](docs/sources.md#核对和断开)。**导入一期不会新建定时任务。** Windows 将 `python3` 换成 `py -3`。
+示例里的六个栏目都是虚构的。切到个人库后，AIHOT 可以匿名获取，其他栏目需要接入自己的来源。用 `python3 start.py sources status` 查看[接入情况](docs/sources.md#核对和断开)。Windows 将 `python3` 换成 `py -3`。
 
 ## 三分钟试用
 
@@ -69,18 +69,11 @@ AI 可先运行 `python3 start.py --demo check` 和 `python3 start.py --demo bri
 
 ## 换成自己的资料
 
-停掉演示服务后，运行 `./brain open`，Windows 用 `py -3 start.py open`。它会创建独立的 `vault/`。如果希望数据放在源码目录之外，可以先设置环境变量 `BRAIN_VAULT` 指向一个新的空目录。
+按 Ctrl+C 停掉演示，用 `python3 start.py open` 打开独立的个人库，Windows 用 `py -3 start.py open`。默认位置是 `vault/`。希望存到别处时，在首次运行个人库命令前把 `BRAIN_VAULT` 指向新的空目录，后续启动和定时任务使用同一路径。
 
-| 想做的事 | 第一步 |
-| --- | --- |
-| 随手记一件事 | 在应用右上角点「随手记」。草稿保存在 `vault/inbox/markdown/` |
-| 把笔记加入检索 | 在 `vault/wiki/topics/` 添加[带元数据的 Markdown](docs/architecture.md#写一篇笔记)，运行 `./brain sync` |
-| 汇总邮件、群聊、公众号、课程、阅读和周报 | 把现有总结写入 `vault/reports/YYYY-MM-DD/`，见[来源约定](docs/sources.md) |
-| 查 Codex 或 Claude 的回答 | 放入导出的 Markdown，或在本机明确开启对应的[可选适配器](docs/sources.md#可选的本机适配器) |
-| 让自己的 AI 每天提炼重点 | 复制[定时任务提示词](docs/briefing.md)，也可以自己编写归纳程序 |
-| 用其他工具查资料 | 配置[只读 MCP](docs/architecture.md#只读-mcp) 或直接使用命令行 |
-
-邮箱、微信和课程系统的登录、采集、模型调用与定时器由使用者自行选择。项目不附带作者的账号或自动化任务。
+- 想快速记录，在右上角点「随手记」。草稿保存在个人库的 `inbox/markdown/`。
+- 想长期检索，可以[导入已有笔记](docs/sources.md#导入已有笔记)，也可以[写一篇新笔记](docs/architecture.md#写一篇笔记)并运行 `./brain sync`。其他工具可通过[只读 MCP](docs/architecture.md#只读-mcp)查询普通库。
+- 想每天看要点，先[接入报告](docs/sources.md)，再把[整理提示词](docs/briefing.md)交给自己的定时任务。**导入一期不会自动设置每日更新。**
 
 ## 常用命令
 
