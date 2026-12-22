@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="library-key" content="" />
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/reader.css" />
+    <link rel="stylesheet" href="/panels.css" />
+    <link rel="stylesheet" href="/inbox.css" />
+    <title>第二大脑</title>
+  </head>
+  <body>
+    <a class="skip" href="#content">跳到正文</a>
+    <header id="mast">
+      <div class="top wrap">
+        <a class="brand" href="#home" aria-label="第二大脑 · 书桌">
+          <img src="/mark.svg" width="38" height="38" alt="" />第二大脑
+        </a>
+        <nav id="nav" aria-label="主导航"></nav>
+        <div id="utilities"></div>
+      </div>
+      <div id="measure" hidden></div>
+    </header>
+    <main class="wrap" id="content" tabindex="-1">
+      <div class="loading" role="status">正在打开本地书桌…</div>
+    </main>
+    <footer class="wrap" id="foot"></footer>
+    <div id="selection" hidden></div>
+    <dialog id="panel"></dialog>
+    <dialog id="composer"></dialog>
+    <div role="status" aria-live="polite" id="toast" hidden></div>
+    <noscript>需要启用 JavaScript 才能在本机阅读。</noscript>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

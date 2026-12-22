@@ -1,0 +1,37 @@
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      BRAIN_SEMANTIC: 'off'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r tools/mempalace/requirements.txt
+      - run: python -m unittest discover -s tools/mempalace/tests -v
+      - run: node --test tools/mempalace/tests/test_web.mjs
+      - run: python start.py --demo check
+      - run: python start.py --demo briefing status
+      - if: runner.os == 'macOS'
+        run: bash tools/mempalace/macos/build.sh
+      - run: git diff --exit-code
