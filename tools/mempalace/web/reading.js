@@ -63,26 +63,91 @@ function noteURL(target, path, wiki) {
   }
   return safe(pageLink(key))
 }
+const external = 'target="_blank" rel="noreferrer noopener"'
+function address(url, marked) {
+  const plain = url.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '')
+  const label = /^mp\.weixin\.qq\.com\//i.test(plain)
+    ? '微信原文'
+    : marked
+      ? '查看原文'
+      : plain.length > 46
+        ? plain.slice(0, 45) + '…'
+        : plain
+  return `<a href="${safe(url)}" ${external}>${safe(label)}</a>`
+}
 function inline(text, path) {
   let last = 0,
     html = ''
   const parts =
-    /\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]|\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|\x60([^\x60\n]+)\x60/g
+    /\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]|\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|\x60([^\x60\n]+)\x60|<(https?:\/\/[^\s<>]+)>|(https?:\/\/[\w\-.~:/?#@!$&+,;=%]+(?<![.,;:!?]))/gi
   for (const m of text.matchAll(parts)) {
-    const [, wikiref, alias, label, url, bold, code] = m
+    const [, wikiref, alias, label, url, bold, code, marked, bare] = m
+    // Wiki pages keep an address as written. Saved quotes and positions refer to that text.
+    if ((marked || bare) && path !== null) continue
     html += safe(text.slice(last, m.index))
     if (bold) html += '<strong>' + inline(bold, path) + '</strong>'
     else if (code) html += '<code>' + safe(code) + '</code>'
+    else if (marked || bare) html += address(marked || bare, !!marked)
     else {
       const href = noteURL(wikiref || url, path, !!wikiref)
       const title = safe((alias || label || wikiref?.split('/').pop() || '').replace(/^\x60(.+)\x60$/, '$1'))
       html += href
-        ? `<a href="${href}" ${href.startsWith('http') ? 'target="_blank" rel="noreferrer noopener"' : ''}>${title}</a>`
+        ? `<a href="${href}" ${href.startsWith('http') ? external : ''}>${title}</a>`
         : title
     }
     last = m.index + m[0].length
   }
   return html + safe(text.slice(last))
+}
+// Reports nest their bullets and indent the text that belongs to one. Wiki pages keep the
+// flat form below, because saved reading positions are derived from its blocks.
+const bullet = /^(\s*)(?:([-*])|(\d+)[.、])\s+(.*)$/
+function nested(lines, start, content) {
+  const open = (indent, number) => ({ indent, ordered: !!number, start: number, items: [] })
+  const stack = []
+  let i = start
+  for (; i < lines.length; i++) {
+    const raw = lines[i].replace(/\t/g, '    ')
+    const found = raw.match(bullet)
+    const indent = raw.length - raw.trimStart().length
+    if (!stack.length) stack.push(open(indent, found[3]))
+    const top = stack[0]
+    if (found) {
+      while (stack.length > 1 && stack.at(-1).indent > indent) stack.pop()
+      let list = stack.at(-1)
+      if (indent <= list.indent && list.ordered !== !!found[3]) {
+        if (list === top) break
+        stack.pop()
+        list = stack.at(-1)
+      }
+      if (indent > list.indent) {
+        const child = open(indent, found[3])
+        list.items.at(-1).push({ list: child })
+        stack.push(child)
+        list = child
+      }
+      // A first line may be indented further than the rest of its own list.
+      list.indent = Math.min(list.indent, indent)
+      list.items.push([{ text: found[4] }])
+    } else if (raw.trim() && indent > top.indent && !/^\s*(?:#|\||>|\x60{3})/.test(raw)) {
+      // It belongs to the nearest bullet it is indented under, even after that bullet's own list.
+      while (stack.at(-1).indent >= indent) stack.pop()
+      stack.at(-1).items.at(-1).push({ text: raw.trim() })
+    } else if (raw.trim()) break
+    else {
+      const next = lines[i + 1] || ''
+      if (!/^\s+\S/.test(next) && !(bullet.test(next) && !!next.match(bullet)[3] === top.ordered)) break
+    }
+  }
+  const draw = (list) => {
+    const tag = list.ordered ? 'ol' : 'ul'
+    const items = list.items.map(([first, ...rest]) => {
+      const more = rest.map((part) => (part.list ? draw(part.list) : '<p>' + content(part.text) + '</p>'))
+      return '<li>' + content(first.text) + more.join('') + '</li>'
+    })
+    return `<${tag}${list.ordered ? ` start="${Number(list.start)}"` : ''}>${items.join('')}</${tag}>`
+  }
+  return { html: draw(stack[0]), next: i - 1 }
 }
 export function markdown(text, path, title) {
   const lines = text
@@ -132,6 +197,10 @@ export function markdown(text, path, title) {
             .join('') +
           '</table></div>'
       )
+    } else if (path === null && bullet.test(lines[i])) {
+      const list = nested(lines, i, content)
+      html.push(list.html)
+      i = list.next
     } else if (/^\d+\. /.test(line)) {
       const rows = [line]
       while (i + 1 < lines.length && /^\s*\d+\. /.test(lines[i + 1])) rows.push(lines[++i].trim())
@@ -193,7 +262,7 @@ export function projectBrief(project, day, notes = []) {
   }
   if (project.next_step) lines.push('', '## 项目页建议的下一步', '', project.next_step)
   if (notes.length) {
-    lines.push('', '## 我的本机手记（尚未并入项目页）', '')
+    lines.push('', '## 相关手记（还没并入项目页）', '')
     for (const n of notes.slice(0, 5)) {
       const status = n.kind === '待办' ? (n.done ? '已完成' : '待办') : n.kind
       lines.push(
@@ -220,6 +289,18 @@ export function mixResults(pages, notes, term) {
       first.snippet?.toLowerCase().includes(term.toLowerCase()))
   const keep = strong || !notes[0].direct ? 1 : 0
   return [...pages.slice(0, keep), ...notes.slice(0, 3), ...pages.slice(keep)].slice(0, 40)
+}
+
+// What is remembered comes first. Once anything outside the notes was found, pages that merely
+// resemble the question go last under their own heading, and only a few of them.
+const LOOSE = '部分相关的笔记'
+const order = { 记着的事: 0, 每日汇总: 2, '跟 AI 的对话': 3, [LOOSE]: 4 }
+export function arrange(items) {
+  if (!items.some((item) => item.group)) return items
+  for (const item of items) if (!item.group && item.partial) item.group = LOOSE
+  const loose = items.filter((item) => item.group === LOOSE).slice(4)
+  const place = (item) => (item.partial && item.group !== LOOSE ? 3.5 : order[item.group] ?? 1)
+  return items.filter((item) => !loose.includes(item)).sort((a, b) => place(a) - place(b))
 }
 
 // Match rendered text, including phrases split across links or emphasis. Only
@@ -256,13 +337,7 @@ export function quoteLocator(blocks) {
 
 // External reports have no vault-relative links. Preserve their visible labels,
 // but never reinterpret a link from a message as an Obsidian command or wiki path.
-export function dispatchHTML(text) {
-  const prepared = text.replace(/<(https?:\/\/[^\s<>]+)>/gi, (_, url) => {
-    const label = /^https?:\/\/mp\.weixin\.qq\.com\//i.test(url) ? '微信原文' : '查看原文'
-    return '[' + label + '](' + url.replaceAll(')', '%29') + ')'
-  })
-  return markdown(prepared, null, '')
-}
+export const dispatchHTML = (text) => markdown(text, null, '')
 
 // Use the report's own lead or list titles. Do not reclassify or invent urgency.
 export function leads(item) {

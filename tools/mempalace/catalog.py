@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import json
+import posixpath
 import re
 import sqlite3
 import statistics
@@ -65,6 +66,27 @@ def valid_date(value):
     if not DATES.fullmatch(text):
         raise ValueError("日期应为 YYYY-MM-DD")
     return dt.date.fromisoformat(text).isoformat()
+
+
+def is_private_page(metadata):
+    """The compiler's rules, for a page read straight from disk."""
+    def listed(key):
+        value = metadata.get(key)
+        return [str(v).strip() for v in (value if isinstance(value, list) else [value]) if v]
+
+    places = [
+        posixpath.normpath(
+            re.sub(r"^(?:\.{1,2}/)+", "", re.sub(r"^\[\[|\|.*$|\]\]$", "", v).replace("\\", "/"))
+        )
+        for key in ("sources", "raw_path", "raw") for v in listed(key)
+    ]
+    return (
+        bool(metadata.get("private")) or metadata.get("visibility", "local") != "local"
+        or metadata.get("source_type") == "audio"
+        or bool({"diary", "daily-diary", "private"} & set(listed("tags")))
+        # Citing a diary page is fine. Its text stays hidden there. A raw recording is the source itself.
+        or any(v.startswith("raw/") and is_private_path(v) for v in places)
+    )
 
 
 def is_private_path(path):

@@ -29,15 +29,20 @@ import { filterStories } from './following.js'
 import { useVault } from './reading.js'
 import * as reader from './reader.js'
 import * as panels from './panels.js'
+import * as talk from './talk.js'
+import * as projects from './projects.js'
 // A still-running older service need not provide any inbox resources.
 const inbox = personal ? await import('./inbox.js') : null
+const today = personal ? await import('./today.js') : null
 const restricted = () =>
-  '<div class="browse failure"><h1>私人汇总</h1><p>请从新版第二大脑应用或「打开第二大脑.command」进入汇总。</p><a href="#home">回到书桌</a></div>'
+  '<div class="browse failure"><h1>这里是私人内容</h1><p>请通过第二大脑应用或「打开第二大脑.command」打开。</p><a href="#library">去资料库</a></div>'
 
 const screens = {
   home,
   inbox: inbox?.edition || restricted,
   chats: inbox?.conversations || restricted,
+  talk: personal ? talk.talk : restricted,
+  projects: projects.projects,
   library: (p) => library(p, false),
   search: (p) => library(p, true),
   notes,
@@ -46,14 +51,19 @@ const screens = {
   note: reader.render,
 }
 const media = matchMedia('(prefers-color-scheme: dark)')
-const navigation = [
-  ...(personal ? [['inbox', '汇总', 'inbox']] : []),
-  ['home', '书桌', 'home'],
-  ['library', '知识库', 'library'],
-  ['timeline', '时间线', 'timeline'],
-  ['review', '日报', 'daily'],
-  ['notes', '手记', 'notes'],
-]
+const navigation = personal
+  ? [
+      ['inbox', '今天', 'inbox'],
+      ['talk', '对话', 'chats'],
+      ['projects', '项目', 'project'],
+      ['library', '资料库', 'library'],
+    ]
+  : [
+      ['home', '书桌', 'home'],
+      ['projects', '项目', 'project'],
+      ['library', '资料库', 'library'],
+    ]
+const section = { chats: 'talk', note: 'library', search: 'library', review: 'library', timeline: 'library', notes: 'library' }
 const historyMap = new Map()
 const localPrefs = {}
 let entryId = '',
@@ -76,17 +86,11 @@ function preferences() {
 function chrome() {
   const { private: secret, built } = S.home
   const { readOnly } = S.desk
-  const view =
-    S.route.view === 'chats'
-      ? 'inbox'
-      : ['note', 'search'].includes(S.route.view)
-        ? 'library'
-        : S.route.view
+  const view = section[S.route.view] || S.route.view
   const night = document.documentElement.dataset.theme === 'night'
-  const startsWithInbox = personal && S.desk.preferences.startInbox
   const brand = $('.brand')
-  brand.href = startsWithInbox ? '#inbox' : '#home'
-  brand.setAttribute('aria-label', startsWithInbox ? '第二大脑 · 今日汇总' : '第二大脑 · 书桌')
+  brand.href = personal ? '#inbox' : '#home'
+  brand.setAttribute('aria-label', personal ? '第二大脑 · 今天' : '第二大脑 · 书桌')
   $('#nav').innerHTML = navigation
     .map(
       ([id, name, glyph]) =>
@@ -95,14 +99,14 @@ function chrome() {
     .join('')
   $('#utilities').innerHTML = `
     ${secret ? `<button id="access" class="text-btn" data-act="lock" title="锁定私人窗口">${icon('lock', 16)}<span>私人</span></button>` : ''}
-    <button id="find" aria-label="搜索笔记" data-act="search" title="搜索笔记（⌘ K）">${icon('search', 18)}<span>搜索</span><kbd>⌘ K</kbd></button>
+    <button id="find" aria-label="搜索" data-act="search" title="搜索（⌘ K）">${icon('search', 18)}<span>${personal ? '搜笔记、每日汇总、AI 对话…' : '搜索笔记…'}</span><kbd>⌘ K</kbd></button>
     ${action('theme', night ? '切换到日间' : '切换到夜间', night ? 'sun' : 'moon', 'theme-btn', 19)}
-    ${action('preferences', '偏好设置与快捷键', 'tune', 'settings-btn', 19)}
-    ${readOnly ? '<span class="quiet">只读</span>' : `<button class="primary" data-act="compose" title="随手记（N）" aria-label="随手记">${icon('capture', 17)}<span>随手记</span></button>`}`
+    ${action('preferences', '偏好设置', 'tune', 'settings-btn', 19)}
+    ${readOnly ? '<span class="quiet">只读</span>' : `<button class="primary" data-act="compose" title="记一条（N）" aria-label="记一条">${icon('capture', 17)}<span>记一条</span></button>`}`
   panels.draftBadge()
   $('#foot').innerHTML =
-    `<span title="索引生成于 ${h(String(built).replace('T', ' ').slice(0, 16))}"><i class="dot"></i>${secret ? '私人模式' : '仅本机'} · ${S.items.length} 篇笔记</span>
-    <div><button class="text-btn" data-act="preferences">${icon('keyboard', 16)}偏好与快捷键</button>
+    `<span title="更新于 ${h(String(built).replace('T', ' ').slice(0, 16))}"><i class="dot"></i>${secret ? '私人模式' : '仅本机'} · ${S.items.length} 篇笔记</span>
+    <div><button class="text-btn" data-act="preferences">${icon('keyboard', 16)}设置与快捷键</button>
     <button data-act="refresh">${icon('review', 15)} 刷新</button></div>`
 }
 function currentRoute() {
@@ -140,6 +144,8 @@ function leave() {
 async function draw({ reload = false, stay = false, changed = false } = {}) {
   if (S.locked) return
   const epoch = ++S.epoch
+  // The older desk page lives on only in windows without the daily summaries.
+  if (personal && currentRoute().view === 'home') history.replaceState(history.state, '', '#inbox')
   const { view, params } = currentRoute()
   const previous = entryId
   const restore = stay
@@ -164,8 +170,8 @@ async function draw({ reload = false, stay = false, changed = false } = {}) {
     if (!S.home || reload) await load()
     else if (!changed) await refreshDesk()
     if (epoch !== S.epoch) return
-    if (!previous && launched && view === 'home' && S.desk.preferences.startInbox) {
-      history.replaceState(history.state, '', '#inbox')
+    if (!previous && launched && view === 'inbox' && !S.desk.preferences.startInbox) {
+      history.replaceState(history.state, '', '#library')
       return draw()
     }
     preferences()
@@ -174,6 +180,8 @@ async function draw({ reload = false, stay = false, changed = false } = {}) {
     if (epoch !== S.epoch || S.locked) return
     main.innerHTML = result
     inbox?.mount(view, stay)
+    talk.mount(view)
+    if (view === 'inbox') today?.badge()
     if (view === 'review') filterStories()
     if (restore?.details) all('details', main).forEach((d, n) => (d.open = restore.details[n] ?? d.open))
     const title =
@@ -182,7 +190,7 @@ async function draw({ reload = false, stay = false, changed = false } = {}) {
         : view === 'chats'
           ? '对话结论'
           : view === 'inbox'
-            ? '汇总'
+            ? '今天'
             : $('h1', main)?.textContent
     document.title = S.home.private ? '私人窗口 · 第二大脑' : (title ? title + ' · ' : '') + '第二大脑'
     if (!panel.open && !composer.open && !stay) main.focus({ preventScroll: true })
@@ -193,7 +201,7 @@ async function draw({ reload = false, stay = false, changed = false } = {}) {
       const target = $('.watch-list', main) || $('.manage-follow', main)
       if (target) target.scrollIntoView({ block: 'start' })
       else window.scrollTo(0, 0)
-    } else if (!restore && view === 'inbox' && params.hit && inbox?.query()) {
+    } else if (!restore && ['inbox', 'chats'].includes(view) && params.hit && inbox?.query()) {
       window.scrollTo(0, 0)
       reader.find(inbox.query(), true)
     } else window.scrollTo(0, restore?.scroll || 0)
@@ -206,8 +214,9 @@ async function draw({ reload = false, stay = false, changed = false } = {}) {
     queuedCompose = null
     const locked = !unlocked()
     main.innerHTML = `<div class="browse failure"><h1>${locked ? '私人窗口已锁定' : '暂时无法打开'}</h1>
-      <p>${locked ? '重新运行私人日记入口即可再次阅读。' : h(error.message)}</p>
-      ${locked ? '' : `<button class="secondary" data-act="refresh">重试</button> ${go('#home', '回到书桌')}`}</div>`
+      <p>${locked ? '请重新从私人入口打开。' : h(error.message)}</p>
+      ${locked ? '' : `<button class="secondary" data-act="refresh">重试</button> ${personal ? go('#library', '去资料库') : go('#home', '回到书桌')}`}</div>`
+    talk.mount(view)
   } finally {
     if (epoch === S.epoch) {
       main.removeAttribute('aria-busy')
@@ -257,7 +266,7 @@ async function checkHome(fromBackground = false) {
     }
     if (epoch === S.epoch && atDesk() && !refreshing) await draw({ reload: true, stay: true })
   } catch {
-    if (atDesk()) toast('暂时无法核对新笔记，仍显示上次内容。可在页底刷新。')
+    if (atDesk()) toast('没读到最新内容，先显示上次的，点页底可手动刷新。')
   } finally {
     checking = false
   }
@@ -268,12 +277,12 @@ async function refresh() {
   const btn = $('#foot [data-act=refresh]')
   if (btn) btn.disabled = true
   const before = S.home?.built
-  const notice = setTimeout(() => toast('正在读取更新过的笔记…'), 450)
+  const notice = setTimeout(() => toast('正在刷新…'), 450)
   try {
     if (S.desk && !S.desk.readOnly) await post('refresh', {})
     checkedAt = Date.now()
     const ok = await draw({ reload: true, stay: true })
-    if (ok) toast(S.home.built !== before ? '笔记索引已更新' : '已刷新本机书桌')
+    if (ok) toast(S.home.built !== before ? '已更新到最新内容' : '已是最新')
   } finally {
     clearTimeout(notice)
     refreshing = false
@@ -318,13 +327,10 @@ async function act(btn) {
     return
   }
   if (act === 'refresh') return refresh()
-  if (act === 'start-inbox') {
-    const startInbox = !S.desk.preferences.startInbox
-    await changePreferences({ startInbox })
-    btn.setAttribute('aria-pressed', String(startInbox))
-    toast(startInbox ? '下次启动将直接显示私人汇总' : '下次启动先看书桌')
-    return
-  }
+  if (act === 'mark' || act === 'ask') return today?.handle(btn)
+  if (act === 'open-talk') return talk.handle(btn)
+  if (['carry-on', 'adopt', 'confirm-adopt', 'wrong'].includes(act))
+    return projects.handle(btn, () => draw({ reload: true, stay: true }))
   if (act === 'filter-follow') return filterStories(btn)
   if (act === 'lock') return lock()
   if (act === 'revisit') {
@@ -347,7 +353,7 @@ async function act(btn) {
       await update('bookmark', { page, saved: !mark })
       await changed('bookmark')
       toast(
-        mark?.due ? '已取消收藏和重读安排' : mark ? '已取消收藏' : '已加入收藏',
+        mark?.due ? '已取消收藏和重读' : mark ? '已取消收藏' : '已收藏',
         '#library?role=saved',
         '查看收藏'
       )
@@ -366,7 +372,7 @@ async function act(btn) {
       await changed('note')
       if (panel.open && panel.classList.contains('outline')) panel.close()
       toast(
-        done ? (item.kind === '待办' ? '待办已完成' : '已标为整理完毕') : '已移回待处理',
+        done ? (item.kind === '待办' ? '已完成' : '已处理') : '已移回待处理',
         route('notes', { id }),
         '查看手记'
       )
@@ -375,7 +381,7 @@ async function act(btn) {
     }
     return
   }
-  if (act === 'back') return S.back ? history.back() : (location.hash = 'home')
+  if (act === 'back') return S.back ? history.back() : (location.hash = personal ? 'inbox' : 'home')
   if (reader.handle(btn)) return
   return panels.handle(btn)
 }
@@ -401,6 +407,7 @@ document.addEventListener('click', (e) => {
       }
     : null
   S.seek = null
+  if (a.dataset.term) inbox?.remember(a.dataset.term, /[?&]hit=1/.test(a.hash))
   if (a.hash === location.hash) {
     e.preventDefault()
     panels.close()
@@ -441,6 +448,10 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (composer.open || panel.open) return
+  if (!typing && today?.keydown(e)) {
+    e.preventDefault()
+    return
+  }
   if (e.key === 'Escape') {
     reader.escape()
     return
@@ -500,9 +511,9 @@ window.addEventListener('desk-command', async (event) => {
     $('#memo')?.focus()
     return
   }
-  if (['home', 'timeline', 'library', 'review', 'notes', 'saved'].includes(cmd)) {
+  if (['home', 'talk', 'projects', 'timeline', 'library', 'review', 'notes', 'saved'].includes(cmd)) {
     panels.close()
-    location.hash = cmd === 'saved' ? 'library?role=saved' : cmd
+    location.hash = cmd === 'saved' ? 'library?role=saved' : cmd === 'home' && personal ? 'inbox' : cmd
   }
   if (cmd === 'compose') $('#utilities [data-act=compose]')?.click()
   if (cmd === 'search' || (cmd === 'find' && !reader.canFind())) panels.search()
@@ -520,5 +531,6 @@ window.addEventListener('desk-command', async (event) => {
 })
 panels.setup({ changePreferences, changed })
 reader.setup({ panels })
+talk.setup()
 inbox?.setup({ draw, checkHome })
 draw()

@@ -38,8 +38,10 @@ except Exception as error:  # pragma: no cover - graceful degradation path
 
 FRONTMATTER_PATTERN = re.compile(r"^---\r?\n(.*?)\r?\n---\r?\n?", re.DOTALL)
 HEADING_PATTERN = re.compile(r"^(#{2,6})\s+(.*)$")
+# Published revisions only, newest first. A strict client drops a server that answers with a
+# version it has never heard of.
 SUPPORTED_PROTOCOL_VERSIONS = [
-    "2025-11-05",
+    "2025-11-25",
     "2025-06-18",
     "2025-03-26",
     "2024-11-05",
@@ -747,7 +749,12 @@ def build_parser() -> argparse.ArgumentParser:
     review_parser = subparsers.add_parser("review", help="Group 7 or 30 days of archived issues")
     review_parser.add_argument("--days", type=int, choices=(7, 30), default=7)
     review_parser.add_argument("--end")
-    subparsers.add_parser("mcp-server", help="Run the read-only MCP wrapper")
+    mcp_parser = subparsers.add_parser("mcp-server", help="Run the read-only MCP wrapper")
+    mcp_parser.add_argument(
+        "--inbox",
+        action="store_true",
+        help="Also offer daily summaries, project progress and past AI answers. Never diaries.",
+    )
     return parser
 
 
@@ -805,9 +812,17 @@ def normalize_lookup_key(value: str) -> str:
     return value.strip().replace("\\", "/").removesuffix(".md").lower()
 
 
+def _with_newer(adapter: SecondBrainAdapter, *pages: dict[str, Any]) -> list[dict[str, Any]]:
+    """On this Mac's own command line, a project page says what happened after it was written."""
+    import progress
+
+    newer = progress.newer(adapter.vault_root, adapter.library)
+    return [{"newer": newer[p["vault_path"]], **p} if p["vault_path"] in newer else p for p in pages]
+
+
 def execute_cli_command(adapter: SecondBrainAdapter, args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "search":
-        return adapter.search(
+        found = adapter.search(
             query=args.query,
             limit=args.limit,
             room=args.room,
@@ -816,6 +831,7 @@ def execute_cli_command(adapter: SecondBrainAdapter, args: argparse.Namespace) -
             max_distance=args.max_distance,
             role=args.role,
         )
+        return {**found, "results": _with_newer(adapter, *found["results"])}
     if args.command == "wake_up":
         return adapter.wake_up()
     if args.command == "status":
@@ -828,13 +844,15 @@ def execute_cli_command(adapter: SecondBrainAdapter, args: argparse.Namespace) -
             limit=args.limit,
         )
     if args.command == "home":
-        return adapter.library.home()
+        found = adapter.library.home()
+        return {**found, "projects": _with_newer(adapter, *found["projects"])}
     if args.command == "read":
-        return adapter.library.read(args.page)
+        return _with_newer(adapter, adapter.library.read(args.page))[0]
     if args.command == "timeline":
         return adapter.library.timeline(args.as_of, args.since, args.project, args.kind, args.limit)
     if args.command == "resume":
-        return adapter.library.resume(args.project, args.as_of)
+        found = adapter.library.resume(args.project, args.as_of)
+        return found if args.as_of else _with_newer(adapter, found)[0]
     if args.command == "review":
         return adapter.library.review(args.days, args.end)
     raise AdapterError(f"不支持的命令：{args.command}")
@@ -979,6 +997,7 @@ def handle_mcp_request(
     adapter: SecondBrainAdapter,
     tools: dict[str, dict[str, Any]],
     request: dict[str, Any],
+    guide=None,
 ) -> dict[str, Any] | None:
     method = request.get("method") or ""
     params = request.get("params") or {}
@@ -997,7 +1016,8 @@ def handle_mcp_request(
             "result": {
                 "protocolVersion": negotiated,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "second-brain-mempalace", "version": "2.0.0"},
+                "serverInfo": {"name": "second-brain-mempalace", "version": "2.2.0"},
+                **({"instructions": guide()} if guide else {}),
             },
         }
     if method == "ping":
@@ -1045,7 +1065,7 @@ def handle_mcp_request(
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, indent=2)}]
+                "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]
             },
         }
     if req_id is None:
@@ -1057,9 +1077,18 @@ def handle_mcp_request(
     }
 
 
-def serve_mcp(adapter: SecondBrainAdapter) -> int:
+def serve_mcp(adapter: SecondBrainAdapter, inbox: bool = False) -> int:
+    if inbox and adapter.private:
+        raise ValueError("汇总接口不和私人日记一起开放。")
     _restore_stdout()
     tools = build_tool_registry(adapter)
+    guide = None
+    if inbox:
+        from inbox_tools import InboxTools
+
+        extra = InboxTools(adapter.vault_root, adapter.library)
+        tools |= extra.registry()
+        guide = extra.opening
     while True:
         line = sys.stdin.readline()
         if not line:
@@ -1071,7 +1100,7 @@ def serve_mcp(adapter: SecondBrainAdapter) -> int:
             request = json.loads(line)
             if not isinstance(request, dict):
                 raise ValueError()
-            response = handle_mcp_request(adapter, tools, request)
+            response = handle_mcp_request(adapter, tools, request, guide)
         except (ValueError, TypeError, AttributeError):
             response = {
                 "jsonrpc": "2.0",
@@ -1090,7 +1119,11 @@ def main() -> int:
     adapter = SecondBrainAdapter.from_args(args)
 
     if args.command == "mcp-server":
-        return serve_mcp(adapter)
+        try:
+            return serve_mcp(adapter, args.inbox)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 1
 
     _restore_stdout()
     try:

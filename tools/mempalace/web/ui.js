@@ -24,7 +24,7 @@ const embedded = $('meta[name=library-key]').content
 export const launched = !!embedded && /^#desk=[\w-]{43}$/.test(location.hash)
 if (launched) {
   sessionStorage.setItem('desk-window', embedded + '.' + location.hash.slice(6))
-  history.replaceState(null, '', location.pathname + '#home')
+  history.replaceState(null, '', location.pathname + '#inbox')
 }
 const [owner, inboxKey] = (sessionStorage.getItem('desk-window') || '').split('.')
 export const personal = !!(embedded && owner === embedded && inboxKey)
@@ -51,11 +51,11 @@ export function lock() {
 export const roles = {
   project: '项目',
   knowledge: '知识',
-  decision: '决策',
+  decision: '决定',
   review: '复盘',
-  daily: '日报',
+  daily: '每日阅读',
   diary: '日记',
-  source: '来源',
+  source: '原始资料',
   evidence: '历史材料',
 }
 export const fmt = (day) => (day ? day.slice(0, 10).replaceAll('-', '.') : '')
@@ -91,16 +91,27 @@ export const clip = (s = '', n = 72) =>
     : s
 export const unique = (cards) => [...new Map(cards.filter(Boolean).map((c) => [c.vault_path, c])).values()]
 export const linkFor = (page, anchor) => (anchor ? route('note', { p: page, at: anchor }) : pageLink(page))
+// A hit inside a conversation knows its page and its place there. A title match does not.
+export const answerLink = (hit) =>
+  route('chats', { id: hit.id, ...(hit.at == null ? {} : { page: hit.page, n: hit.at, hit: 1 }) })
 export const saved = (page) => S.desk.saved.find((s) => s.page === page)
 export const position = (page) => S.desk.history.find((s) => s.page === page)
 export const savedPages = (list) => list.map((row) => S.cards.get(row.page)).filter(Boolean)
 export const dueNow = () =>
   S.desk.saved.filter((s) => s.due && s.due <= S.home.today).sort((a, b) => a.due.localeCompare(b.due))
+export const noteText = (n) => (n.text || n.quote || '').split('\n')[0]
 export const openTasks = () => S.desk.notes.filter((n) => n.kind === '待办' && !n.done)
 export function projectStep(item) {
   const tasks = S.desk.notes.filter((n) => n.kind === '待办' && n.project === item.project)
   const active = tasks.find((n) => !n.done)
-  const completed = tasks.find((n) => n.done && n.source === item.vault_path)
+  // A finished task covers the step it came from, not one written on the page since. Within
+  // one day only the wording can tell the two apart.
+  const covers = (n) => {
+    const written = (item.updated || item.date || '').slice(0, 10)
+    const made = n.created.slice(0, 10)
+    return written < made || (written === made && n.text.trim() === (item.next_step || '').trim())
+  }
+  const completed = tasks.find((n) => n.done && n.source === item.vault_path && covers(n))
   return {
     active,
     completed,
@@ -112,7 +123,7 @@ export const relatedNotes = (item) =>
   S.desk.notes.filter(
     (n) => n.source === item.vault_path || (item.role === 'project' && n.project === item.project)
   )
-export const progressLabel = (p) => (p >= 0.995 ? '已读完' : p < 0.01 ? '刚开始' : Math.round(p * 100) + '%')
+export const progressLabel = (p) => (p >= 0.995 ? '已读完' : p < 0.03 ? '刚开始' : Math.round(p * 100) + '%')
 export const isWeb = (url) => /^https?:\/\/[^/\s]+/i.test(url || '')
 export const paths = {
   inbox: 'M3 5h18v14H3zM3 6l9 7 9-7M3 18l6-6m6 0 6 6',
@@ -180,12 +191,15 @@ export const saveButton = (page) => {
   )
 }
 export const go = (url, label, glyph = 'arrow') =>
-  `<a class="go" href="${h(url)}">${h(label)}${icon(glyph, 15)}</a>`
+  `<a class="go" href="${h(url)}">${glyph === 'left' ? icon(glyph, 15) + h(label) : h(label) + icon(glyph, 15)}</a>`
 export const empty = (text, action = '') => `<div class="empty"><p>${h(text)}</p>${action}</div>`
 export const heading = (title, aside = '', count = '') =>
   `<div class="heading"><h2>${h(title)}${count !== '' ? `<small>${h(count)}</small>` : ''}</h2>${aside}</div>`
 export const art = (name, w = 80) =>
   `<svg class="art" width="${w}" height="${Math.round(w * 0.8)}" viewBox="0 0 100 80" aria-hidden="true"><use href="/art.svg#${h(name)}"/></svg>`
+// Each project has its own small drawing. An unknown one gets the shared stack of books.
+const drawn = ['second-brain', 'field-notes', 'board-games']
+export const projectArt = (id) => (drawn.includes(id) ? id : 'second-brain')
 export const preview = (page, title, extra = '', attrs = '') =>
   `<button type="button" class="preview ${extra}" data-act="preview" data-page="${h(page)}" ${attrs}>${h(title)}${icon('side', 15)}</button>`
 export const label = (item) => h(roles[item.role] || item.room || '笔记')
@@ -193,6 +207,8 @@ export const tabs = (view, values, params, key) =>
   `<div class="tabs">${values.map(([value, text]) => `<a ${String(params[key] || '') === value ? 'aria-current="page"' : ''} href="${h(route(view, { ...params, [key]: value }))}">${h(text)}</a>`).join('')}</div>`
 export const option = (id, name, current) =>
   `<option value="${h(id)}" ${id === current ? 'selected' : ''}>${h(name)}</option>`
+// A looser match says first which of the words it does not have.
+export const lacking = (hit) => (hit.missing?.length ? `没提到「${hit.missing.join('」「')}」 · ` : '')
 export const unquote = (s) => s.trim().replace(/^(?:"(.+)"|“(.+)”|「(.+)」)$/, '$1$2$3')
 export const stem = (s, q) => {
   if (!q) return h(s)
@@ -222,7 +238,7 @@ async function request(path, config = {}) {
     })
   } catch (err) {
     if (err.name === 'AbortError') throw err
-    throw Error('本机服务连接中断，请重新打开第二大脑。')
+    throw Error('连接断开了，请重新打开第二大脑。')
   }
   if (!res.ok) throw Object.assign(Error(await res.text()), { status: res.status })
   return res.json()
@@ -232,8 +248,8 @@ export function api(name, params = {}, signal) {
   for (const [k, v] of Object.entries(params)) if (v !== '' && v != null) qs.set(k, v)
   return request(name + '?' + qs, { signal })
 }
-export const post = (name, data, keepalive = false) =>
-  request('desk/' + name, { method: 'POST', body: JSON.stringify(data), keepalive })
+export const post = (name, data, keepalive = false, space = 'desk') =>
+  request(space + '/' + name, { method: 'POST', body: JSON.stringify(data), keepalive })
 let change = 0
 export async function refreshDesk() {
   const version = ++change
@@ -246,12 +262,17 @@ export async function update(name, data) {
   return result
 }
 let hide
-export function toast(message, link = '', label = '') {
+export function toast(message, link = '', label = '', undo = null) {
   const node = $('#toast')
   clearTimeout(hide)
-  node.innerHTML = `<span>${h(message)}</span>${link ? `<a href="${h(link)}">${h(label)}</a>` : ''}`
+  node.innerHTML = `<span>${h(message)}</span>${link ? `<a href="${h(link)}">${h(label)}</a>` : undo ? `<button type="button">${h(label)}</button>` : ''}`
+  if (undo)
+    $('button', node).onclick = () => {
+      node.hidden = true
+      Promise.resolve(undo()).catch(problem)
+    }
   node.hidden = false
-  hide = setTimeout(() => (node.hidden = true), link ? 4800 : 3000)
+  hide = setTimeout(() => (node.hidden = true), link || undo ? 6000 : 3000)
 }
 export function problem(error) {
   if (error.name === 'AbortError') return

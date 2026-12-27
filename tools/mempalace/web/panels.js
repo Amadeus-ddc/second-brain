@@ -5,6 +5,7 @@ import {
   h,
   api,
   personal,
+  answerLink,
   icon,
   art,
   action,
@@ -29,6 +30,7 @@ import {
   pageLink,
   option,
   unquote,
+  lacking,
   go,
   saveButton,
   update,
@@ -37,7 +39,7 @@ import {
   problem,
   empty,
 } from './ui.js'
-import { markdown, projectBrief, mixResults } from './reading.js'
+import { markdown, projectBrief, mixResults, arrange } from './reading.js'
 import * as reader from './reader.js'
 import { concise, noteCard } from './views.js'
 
@@ -62,7 +64,7 @@ export function draftBadge() {
   if (!btn) return
   const n = pendingDrafts().length
   btn.classList.toggle('has-draft', n > 0)
-  btn.title = n ? `随手记（N） · ${n} 条未保存` : '随手记（N）'
+  btn.title = n ? `记一条（N）· ${n} 条草稿` : '记一条（N）'
 }
 const closeBtn = (act = 'dismiss') => action(act, '关闭', 'close', '', 19)
 function preserveSelection() {
@@ -134,78 +136,85 @@ function shortcut(q) {
       ['微信群聊', 'groups'],
       ['微信晨报', 'groups'],
       ['公众号', 'official'],
+      ['微信群', 'groups'],
+      ['课程', 'canvas'],
+      ['作业', 'canvas'],
       ['Canvas', 'canvas'],
       ['课程提醒', 'canvas'],
       ['周报', 'week'],
       ['每周回顾', 'week'],
     ])
-    if (names.has(key) || ['今日汇总', '汇总', '晨报'].includes(key)) {
+    if (names.has(key) || ['今天', '今日汇总', '汇总', '晨报', '要点'].includes(key)) {
       return {
         role: 'inbox',
-        title: names.has(key) ? key : '今日汇总',
+        title: names.has(key) ? key : '今天',
         href: names.has(key) ? route('inbox', { source: names.get(key) }) : '#inbox',
-        snippet: '在本机阅读已生成的摘要。',
+        snippet: names.has(key) ? '看今天这一栏的全文。' : '要处理的事、项目和各来源。',
       }
     }
-    if (['对话', '对话结论', 'Claude', 'Codex'].includes(key)) {
+    if (['对话', 'T3', 'T3 Code', 'Antigravity', 'Gemini'].includes(key))
+      return { role: 'chats', title: '对话', href: '#talk', snippet: '和 Codex、Claude、Antigravity 对话。' }
+    if (['对话结论', '以前的结论', 'Claude', 'Codex'].includes(key)) {
       return {
         role: 'chats',
-        title: '对话结论',
+        title: '以前的结论',
         href: ['Claude', 'Codex'].includes(key)
           ? route('chats', { source: key.toLowerCase() })
           : '#chats',
-        snippet: '按标题找对话，打开后读最终答复。',
+        snippet: '查看 Claude 和 Codex 的最终答复。',
       }
     }
   }
   switch (key) {
     case '书桌':
-      link = ['home', '书桌', '#home', '回到上次的阅读和项目。']
+      if (personal) return
+      link = ['home', '书桌', '#home', '查看项目和最近的阅读。']
       break
     case '项目':
-      link = ['project', '项目', '#library?role=project', S.home.projects.length + ' 个项目']
+      link = ['project', '项目', '#projects', S.home.projects.length + ' 个项目']
       break
     case '待办':
     case '待办事项':
     case '未完成的待办':
       link = [
         'task',
-        '未完成的待办',
+        '待办',
         route('notes', { kind: '待办', done: 'no' }),
         openTasks().length + ' 项待办',
       ]
       break
     case '手记':
-      link = ['notes', '我的手记', '#notes', S.desk.notes.length + ' 条手记']
+      link = ['notes', '手记', '#notes', S.desk.notes.length + ' 条手记']
       break
     case '摘录':
-      link = ['quote', '我的摘录', route('notes', { kind: '摘录' }), '重新查看收藏的原句和当时的想法。']
+      link = ['quote', '摘录', route('notes', { kind: '摘录' }), '查看保存过的原句和想法。']
       break
     case '收藏':
     case '书签':
-      link = ['bookmark', '我的收藏', '#library?role=saved', S.desk.saved.length + ' 篇笔记']
+      link = ['bookmark', '收藏', '#library?role=saved', S.desk.saved.length + ' 篇笔记']
       break
     case '阅读足迹':
     case '历史记录':
-      link = ['review', '阅读足迹', '#library?role=history', S.desk.history.length + ' 篇笔记']
+      link = ['review', '阅读记录', '#library?role=history', S.desk.history.length + ' 篇笔记']
       break
     case '重读':
     case '到期重读':
       link = ['reread', '到期重读', '#library?role=due', dueNow().length + ' 篇到期']
       break
     case '专题书架':
+    case '资料库':
     case '知识库':
-      link = ['library', '知识库', '#library', '浏览专题和全部笔记。']
+      link = ['library', '资料库', '#library', '浏览专题和全部笔记。']
       break
     case '时间线':
-      link = ['timeline', '时间线', '#timeline', '查看有依据的事件和决定。']
+      link = ['timeline', '时间线', '#timeline', '按日期回看事件和决定。']
       break
     case '日报回看':
-      link = ['daily', '日报回看', '#review', '查看近期的日报、主题和缺期。']
+      link = ['daily', '每日阅读', '#review', '查看近期 每日阅读和热门主题。']
       break
     case '关注':
     case '关注关键词':
-      link = ['daily', '我的关注', '#review?watch=0', '在已归档的日报里追踪感兴趣的关键词。']
+      link = ['daily', '关注词', '#review?watch=0', '查看 每日阅读里提到关注词的内容。']
       break
     default:
       return
@@ -218,13 +227,16 @@ function searchLink(item) {
   return item.id ? route('notes', { id: item.id }) : pageLink(item.vault_path)
 }
 function searchPrompt(item) {
+  if (item.prompt) return item.prompt
   if (item.href) return '直达'
   return item.id ? '手记 · ' + item.kind : label(item)
 }
 const searchExcerpt = (item) =>
   item.matched_via?.includes('archive-date') ? concise(item) : item.snippet || item.summary || ''
 const targetAttrs = (item, q) =>
-  item.href || item.id || !q || item.matched_via?.includes('archive-date')
+  item.term
+    ? `data-term="${h(item.term)}"`
+    : item.href || item.id || !q || item.matched_via?.includes('archive-date')
     ? ''
     : `data-seek="${h(q)}" data-snippet="${h(item.snippet || '')}"`
 function selectHit(at, scroll = true) {
@@ -252,8 +264,10 @@ function selectHit(at, scroll = true) {
   preview.scrollTop = 0
 }
 function setResults(items, q, role, message = '', noteCount = 0, period = null) {
-  palette = { items, q, role, active: 0 }
+  palette = { items, q, role, active: 0, message, noteCount, period }
   panel.classList.toggle('no-hits', !items.length)
+  if (items.some((v) => v.group)) panel.dataset.personal = '1'
+  else delete panel.dataset.personal
   const box = $('#matches')
   box.inert = false
   $('#search-preview').inert = false
@@ -265,7 +279,7 @@ function setResults(items, q, role, message = '', noteCount = 0, period = null) 
         (
           item,
           index
-        ) => `<a href="${h(searchLink(item))}" id="hit${index}" role="option" data-at="${index}" ${targetAttrs(item, q)} aria-selected="false">
+        ) => `${item.group && item.group !== items[index - 1]?.group ? `<h3 class="hit-group" role="presentation">${h(item.group)}</h3>` : ''}<a href="${h(searchLink(item))}" id="hit${index}" role="option" data-at="${index}" ${targetAttrs(item, q)} aria-selected="false">
     ${icon(item.id ? 'notes' : item.role, 17)}<div><b>${stem(item.title, q)}</b>
     <span>${h(searchPrompt(item))}${item.date ? ' · ' + fmt(item.date) : ''}${item.partial ? ' · 部分相关' : ''}</span>
     ${q && item.snippet ? `<p>${stem(clip(searchExcerpt(item), 130), q)}</p>` : ''}</div>${icon('right', 14)}
@@ -274,15 +288,15 @@ function setResults(items, q, role, message = '', noteCount = 0, period = null) 
       .join('') ||
     art('second-brain', 82) +
       empty(
-        period ? message : !q && role === 'jot' ? '还没有保存过手记。' : '没有找到匹配的内容。',
+        period ? message : !q && role === 'jot' ? '还没有手记。' : '没找到相关内容。',
         latest
-          ? go(pageLink(latest.vault_path), '最近一期 · ' + fmt(latest.date))
+          ? go(pageLink(latest.vault_path), '最新一期 · ' + fmt(latest.date))
           : period
             ? ''
             : q
               ? go(
                   route(role === 'jot' ? 'notes' : 'library', { q }),
-                  role === 'jot' ? '查看手记' : '查找标题和摘要'
+                  role === 'jot' ? '查看手记' : '只搜标题和摘要'
                 )
               : ''
       )
@@ -300,7 +314,7 @@ function setResults(items, q, role, message = '', noteCount = 0, period = null) 
           role === 'jot' || noteCount
             ? go(route('notes', { q }), role === 'jot' ? '查看全部手记' : '手记 ' + noteCount)
             : '',
-          role !== 'jot' ? go(route('search', { q, role }), noteCount ? '知识库结果' : '查看全部结果') : '',
+          role !== 'jot' ? go(route('search', { q, role }), noteCount ? '资料库结果' : '查看全部结果') : '',
         ].join('')
   if (items.length) selectHit(0, false)
   $('#query').setAttribute('aria-busy', 'false')
@@ -329,7 +343,7 @@ async function doSearch({ q, role }, token) {
         candidates.slice(0, 15),
         q,
         role,
-        role ? '最近更新' : recent.length ? '最近阅读与常用笔记' : '常用笔记'
+        role ? '最近更新' : recent.length ? '最近看过' : '常用'
       )
     }
     controller = new AbortController()
@@ -339,11 +353,12 @@ async function doSearch({ q, role }, token) {
     const items = mixResults(data.results, jots, unquote(q))
     const destination = !role && shortcut(q)
     if (destination) items.unshift(destination)
-    setResults(items.slice(0, 40), q, role, '', jots.length)
+    setResults(items.slice(0, personal && !role ? 12 : 40), q, role, '', jots.length)
+    if (personal && !role) elsewhere(q, token)
   } catch (error) {
     if (token !== seq || error.name === 'AbortError') return
     palette = { items: [], q, role, active: 0 }
-    $('#match-label').textContent = '搜索中断'
+    $('#match-label').textContent = '搜索失败'
     $('#matches').innerHTML = ''
     $('#search-preview').innerHTML = ''
     $('#show-all').innerHTML = ''
@@ -351,6 +366,79 @@ async function doSearch({ q, role }, token) {
     pending = ''
     problem(error)
   }
+}
+// Daily reports and past answers arrive after the notes, each on its own. One failing or
+// slow group never hides the others, and the term stays out of the address bar.
+function elsewhere(q, token) {
+  if (q.length > 80) return
+  const add = (rows) => {
+    if (token !== seq || !panel.open || !rows.length || !palette) return
+    const { items, role, message, noteCount, active } = palette
+    // Rows may land above the chosen one. Keep the choice, not its position. A loose match that
+    // was only selected because it came first gives way to a better one.
+    const chosen = active || !items[0]?.partial ? items[active] : null
+    const merged = arrange([...items, ...rows])
+    setResults(merged, q, role, message, noteCount)
+    if (chosen) selectHit(Math.max(merged.indexOf(chosen), 0), false)
+  }
+  const term = unquote(q)
+  api('personal/notes', { q }, controller?.signal).then(
+    ({ notes }) =>
+      add(
+        notes.slice(0, 4).map((n) => ({
+          group: '记着的事',
+          prompt: '去看看',
+          role: 'project',
+          title: n.text,
+          date: n.day,
+          snippet: lacking(n) + n.subject,
+          partial: !!(n.missing?.length || n.loose),
+          href: '#projects',
+        }))
+      ),
+    () => {}
+  )
+  // The page behind a hit is searched for one word, so hand over the one that was found.
+  api('personal/search', { q }, controller?.signal).then(
+    ({ matches }) => {
+      const rows = matches.slice(0, 8).map((m) => ({
+        group: '每日汇总',
+        prompt: '看当天全文',
+        role: 'inbox',
+        title: m.label + ' · ' + fmt(m.day),
+        snippet: lacking(m) + m.snippet,
+        href: route('inbox', { day: m.day, source: m.key, hit: 1 }),
+        term: m.term,
+      }))
+      if (matches.length > 8)
+        rows.push({
+          group: '每日汇总',
+          prompt: '看全部',
+          role: 'inbox',
+          title: `还有 ${matches.length - 8} 期提到`,
+          href: route('inbox', { find: 1 }),
+          term: q,
+        })
+      add(rows)
+    },
+    () => {}
+  )
+  api('personal/answers', { q }, controller?.signal).then(
+    ({ answers }) =>
+      add(
+        answers.slice(0, 8).map((a) => ({
+          group: '跟 AI 的对话',
+          prompt: a.via,
+          role: 'chats',
+          title: a.title,
+          date: a.time,
+          snippet: lacking(a) + a.snippet,
+          href: answerLink(a),
+          term: a.term || term,
+        }))
+      ),
+    () => {}
+  )
 }
 function queueSearch(immediate = false) {
   cancelSearch()
@@ -361,7 +449,7 @@ function queueSearch(immediate = false) {
   $('#query').setAttribute('aria-busy', 'true')
   $('#matches').inert = true
   $('#search-preview').inert = true
-  $('#match-label').textContent = '在本机查找…'
+  $('#match-label').textContent = '搜索中…'
   if (immediate) return doSearch(params, token)
   debounce = setTimeout(() => doSearch(params, token), 160)
 }
@@ -384,15 +472,15 @@ export function search() {
   const choices = Object.entries(roles).filter(([r]) => S.home.counts[r])
   show(
     'palette',
-    '搜索笔记',
+    '搜索',
     `<div class="finder">${icon('search', 21)}
-      <input id="query" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="matches" aria-label="搜索全部笔记" placeholder="搜索标题、原话，或问一个问题…" maxlength="400" autocomplete="off" autofocus>
-      <select aria-label="搜索范围" id="scope">${option('', '全部', '')}${option('jot', '手记', '')}${choices.map(([r, t]) => option(r, t, '')).join('')}</select>${closeBtn()}
+      <input id="query" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="matches" aria-label="搜索笔记和手记" placeholder="${personal ? '搜笔记、每日汇总、AI 对话…' : '搜笔记、手记…'}" maxlength="400" autocomplete="off" autofocus>
+      <select aria-label="范围" id="scope">${option('', '全部', '')}${option('jot', '手记', '')}${choices.map(([r, t]) => option(r, t, '')).join('')}</select>${closeBtn()}
     </div>
     <div class="search-split"><div>
       <div id="match-label" role="status"></div><div id="matches" role="listbox" aria-label="相关结果"></div>
     </div><section id="search-preview" aria-label="内容预览"></section></div>
-    <div class="key-guide"><span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>↵</kbd>打开</span><span><kbd>Esc</kbd>返回</span><div id="show-all"></div></div>`
+    <div class="key-guide"><span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>↵</kbd>打开</span><span><kbd>Esc</kbd>关闭</span><div id="show-all"></div></div>`
   )
   const input = $('#query')
   input.focus()
@@ -451,7 +539,7 @@ export async function openPreview(page, match = '') {
     const html = `<div class="pocket-head">
         <strong>${dock ? '对照阅读' : '笔记预览'}</strong>
         ${saveButton(path)}
-        ${!S.desk.readOnly && S.cards.has(path) ? action('annotate', '为这篇写手记', 'capture', '', 18, `data-page="${h(path)}"`) : ''}
+        ${!S.desk.readOnly && S.cards.has(path) ? action('annotate', '记一条手记', 'capture', '', 18, `data-page="${h(path)}"`) : ''}
         ${go(pageLink(path), '打开全文', 'external')}${closeBtn('close-preview')}
       </div>
       <div class="pocket-content" tabindex="0">
@@ -459,7 +547,7 @@ export async function openPreview(page, match = '') {
         <h2>${h(item.title)}</h2>
         ${reader.warnings(item)}
         <div class="prose" data-source="${h(path)}">${markdown(item.body, path, item.title)}</div>
-        <div class="refs">${go(obsidian(path), '在 Obsidian 中打开', 'external')}</div>
+        <div class="refs">${go(obsidian(path), '在 Obsidian 打开', 'external')}</div>
       </div>`
     let target = panel
     if (dock) {
@@ -494,18 +582,19 @@ function settingsContent() {
     ['paper', '日间', 'sun'],
     ['night', '夜间', 'moon'],
   ])}
-    ${settingGroup('font', '正文字体', [
+    ${settingGroup('font', '字体', [
       ['serif', '宋体'],
       ['sans', '黑体'],
     ])}
-    <div class="pref-row"><span>正文字号</span><div class="sizer">
+    <div class="pref-row"><span>字号</span><div class="sizer">
       ${action('smaller', '减小字号', 'minus', '', 16, size <= 16 ? 'disabled' : '')}<output>${size}</output>${action('larger', '增大字号', 'plus', '', 16, size >= 22 ? 'disabled' : '')}</div></div>
     ${
       S.desk.readOnly
-        ? '<p class="hint">本窗口为只读模式。</p>'
+        ? '<p class="hint">当前为只读模式。</p>'
         : `<div class="pref-row">
       <span>记住阅读位置</span><button role="switch" aria-label="记住阅读位置" aria-checked="${history}" data-act="record"><i></i></button></div>
-      ${S.desk.history.length ? `<button class="text-btn quiet" data-act="clear-history">清除本机阅读足迹（${S.desk.history.length}）</button>` : ''}`
+      ${personal ? `<div class="pref-row"><span>启动时先看「今天」</span><button role="switch" aria-label="启动时先看「今天」" aria-checked="${!!S.desk.preferences.startInbox}" data-act="start-inbox"><i></i></button></div>` : ''}
+      ${S.desk.history.length ? `<button class="text-btn quiet" data-act="clear-history">清除阅读记录（${S.desk.history.length}）</button>` : ''}`
     }
     <div class="type-sample">${h(clip($('#body-copy p')?.textContent.trim() || S.article?.title || '纸上得来终觉浅，绝知此事要躬行。', 38))}</div>`
 }
@@ -514,24 +603,33 @@ export function syncSettings() {
 }
 function preferences() {
   const commands = [
-    ['⌘ K', '搜索笔记'],
-    ['N', '随手记'],
-    ['⌘ F', '文内查找'],
-    ['B', '收藏当前页'],
+    ['⌘ K', '搜索'],
+    ['N', '记一条'],
+    ['⌘ F', '页内查找'],
+    ['B', '收藏'],
     ['F', '专注阅读'],
-    ['T', '文章目录'],
-    ['Esc', '退出浮层'],
-    ['?', '打开设置'],
+    ['T', '目录'],
+    ['Esc', '关闭弹窗'],
+    ['?', '偏好设置'],
     ['⌘ ↵', '保存手记'],
   ]
+  const todo = [
+    ['J  K', '下一条、上一条'],
+    ['E', '完成'],
+    ['S', '明天再看'],
+    ['M', '不再提醒'],
+    ['A', '交给 AI'],
+  ]
+  const keys = (list) =>
+    `<div class="shortcuts">${list.map(([key, name]) => `<div><kbd>${key}</kbd>${name}</div>`).join('')}</div>`
   show(
     'prefs',
     '偏好设置',
     head('偏好设置') +
       `<div id="prefs">${settingsContent()}</div>
-    <h3>快捷键</h3><div class="shortcuts">${commands.map(([key, name]) => `<div><kbd>${key}</kbd>${name}</div>`).join('')}</div>
-    <p class="hint">${S.home.private ? '私人模式 · 闲置 15 分钟会锁定此窗口。' : '仅本机 · 私人日记在单独的入口。'}<br>
-      收藏、字号和进度随本地书桌保存。清除足迹会同时清除阅读位置。</p>`
+    <h3>快捷键</h3>${keys(commands)}
+    ${personal ? `<h3>处理今天的事</h3>${keys(todo)}` : ''}
+    <p class="hint">${S.home.private ? '私人模式，闲置 15 分钟自动锁定。' : '仅保存在本机。'}清除阅读记录会同时清除进度。</p>`
   )
 }
 
@@ -545,13 +643,13 @@ function following(message = '') {
     '关注关键词',
     head('关注关键词') +
       `
-    <p class="hint">书桌会列出近 7 天提到这些词的报道。仅匹配已登记来源的本地日报，不联网或发送提醒。</p>
+    <p class="hint">「每日阅读」页会列出提到这些词的报道。只匹配本机已有的日报，不联网推送。</p>
     <form id="follow-form">
       <input maxlength="36" aria-label="关键词" placeholder="例如 Blender" autocomplete="off" required autofocus>
       <button class="primary" type="submit">关注</button>
     </form>
     <div class="follow-terms">${terms.map(remove).join('')}</div>
-    <div class="compose-bottom"><span role="status">${h(message || '一次输入一个词，最多关注 8 个。')}</span>
+    <div class="compose-bottom"><span role="status">${h(message || '每次一个词，最多 8 个。')}</span>
       <button class="secondary" data-act="dismiss">完成</button></div>`
   )
   const form = $('#follow-form')
@@ -568,7 +666,7 @@ function following(message = '') {
       await changed('following')
       if (panel.open && form.isConnected) {
         following(
-          !enabled ? '已取消关注' : result.duplicate ? '已经在关注这个词了' : `近 7 天匹配 ${total} 条报道`
+          !enabled ? '已取消关注' : result.duplicate ? '已关注过这个词' : `近 7 天匹配 ${total} 条`
         )
       }
     } catch (error) {
@@ -599,10 +697,10 @@ async function brief() {
     '项目简报',
     head('项目简报') +
       `
-    <p class="hint">${S.home.private ? '私人窗口，内容可能包含私人记录。' : ''}可在复制前修改这份简报。改动只留在这里。</p>
+    <p class="hint">${S.home.private ? '注意：可能含私人记录。' : ''}复制前可以直接改，不会影响原笔记。</p>
     <textarea aria-label="简报正文" id="brief-body" rows="14" spellcheck="false"></textarea>
     <div class="compose-bottom">
-      <span>${notes.length ? `<label><input id="with-notes" type="checkbox">附上${notes.length > 5 ? '最近 ' : ' '}${Math.min(notes.length, 5)} 条相关手记</label>` : '本机生成'}</span>
+      <span>${notes.length ? `<label><input id="with-notes" type="checkbox">附上${notes.length > 5 ? '最近 ' : ' '}${Math.min(notes.length, 5)} 条相关手记</label>` : ''}</span>
       <button class="primary" data-act="copy-brief">${icon('copy', 15)}复制简报</button>
     </div>`
   )
@@ -625,11 +723,11 @@ async function copyBrief() {
   try {
     await navigator.clipboard.writeText(box.value)
     panel.close()
-    toast('简报已复制到剪贴板')
+    toast('已复制')
   } catch {
     box.focus()
     box.select()
-    problem(Error('已选中简报，请按 ⌘C 或 Ctrl+C 复制。'))
+    problem(Error('已全选，请按 ⌘C 复制。'))
   }
 }
 
@@ -639,11 +737,11 @@ export function reminder(page) {
   const date = mark?.due || dateOffset(1)
   show(
     'reminder',
-    '重读安排',
-    head('重读安排') +
+    '安排重读',
+    head('安排重读') +
       `
     <h3>${h(S.cards.get(page).title)}</h3>
-    <p class="hint">到期后，打开书桌就能看见这篇笔记。没有系统通知。</p>
+    <p class="hint">到期那天会出现在首页，不发系统通知。</p>
     <div class="date-options">${[
       [1, '明天'],
       [7, '一周后'],
@@ -656,7 +754,7 @@ export function reminder(page) {
       .join('')}</div>
     <form id="remind-form">
       <input type="date" aria-label="重读日期" min="${S.home.today}" value="${date < S.home.today ? S.home.today : h(date)}" required>
-      <button class="primary" type="submit">收藏并安排</button>
+      <button class="primary" type="submit">保存</button>
     </form>
     ${
       mark?.due
@@ -686,11 +784,11 @@ function updateFields() {
   if (!draft) return
   const input = $('#memo')
   const guide = {
-    想法: '刚才想到了什么？',
-    摘录: '写下为什么值得记住这段话…',
-    问题: '还有哪件事需要核对？',
-    修正: '之前怎么想？现在的证据改变了什么？',
-    待办: '写下一个具体动作…',
+    想法: '记下想法…',
+    摘录: '补充几句想法（可留空）…',
+    问题: '记下还没搞清楚的问题…',
+    修正: '哪里需要改？新的结论是什么…',
+    待办: '要做什么…',
   }
   input.placeholder = guide[draft.kind]
   input.value = draft.text
@@ -703,7 +801,7 @@ function updateFields() {
 }
 function updateCount() {
   const tooLong = draft.quote.length > 1200
-  $('#memo-count').textContent = tooLong ? '摘录超过 1200 字，请缩短所选内容' : draft.text.length + ' / 6000'
+  $('#memo-count').textContent = tooLong ? '摘录不能超过 1200 字' : draft.text.length + ' / 6000'
   $('#memo-save').disabled =
     busy || tooLong || !meaningful(draft) || (!draft.text.trim() && !(draft.kind === '摘录' && draft.quote))
 }
@@ -757,15 +855,15 @@ function compose(extra = {}) {
   const others = list.filter((d) => d !== draft)
   const switcher = list.length
     ? `<div class="draft-bar">
-    <select id="draft-picker" aria-label="切换未保存的手记">
-      ${option(draft.id, recover ? '继续编辑 · ' + clip(draft.text || draft.quote, 20) : '当前手记', draft.id)}
+    <select id="draft-picker" aria-label="切换草稿">
+      ${option(draft.id, recover ? '继续编辑 · ' + clip(draft.text || draft.quote, 20) : '当前草稿', draft.id)}
       ${others.map((d) => option(d.id, d.kind + ' · ' + clip(d.text || d.quote, 24), draft.id)).join('')}
     </select>
     <button class="text-btn" type="button" data-act="new-draft">${icon('plus', 15)}新建</button>
   </div>`
     : ''
   const editing = !!draft.revision
-  const title = editing ? '修改手记' : '随手记'
+  const title = editing ? '修改手记' : '记一条'
   composer.setAttribute('aria-label', title)
   composer.innerHTML = `<form id="capture">
     <div class="dialog-head"><h2>${title}</h2>
@@ -779,11 +877,11 @@ function compose(extra = {}) {
         ${S.home.projects.map((p) => option(p.project, p.title, draft.project)).join('')}</select>
       <span id="memo-count"></span></div>
     <div class="compose-bottom">
-      <span>${S.home.private ? icon('lock', 14) + ' ' : ''}${editing ? '本机会保留旧稿' : S.home.private ? '私人收件箱' : '存入本机收件箱'}</span>
+      <span>${S.home.private ? icon('lock', 14) + ' ' : ''}${editing ? '修改前会保留旧稿' : S.home.private ? '仅存私人手记' : '保存到手记'}</span>
       <button class="text-btn quiet" type="button" data-act="discard">放弃</button>
-      <button class="primary" type="submit" id="memo-save">${editing ? '保存修改' : '保存手记'} <span>⌘ ↵</span></button></div>
-    ${S.home.private ? '<p class="hint">闲置 15 分钟会锁定窗口，未保存的草稿会清空。</p>' : ''}
-    <div id="discard-warning" hidden>舍弃这条未保存的手记？<button type="button" data-act="keep">继续编辑</button><button type="button" data-act="confirm-discard">舍弃</button></div>
+      <button class="primary" type="submit" id="memo-save">保存 <span>⌘ ↵</span></button></div>
+    ${S.home.private ? '<p class="hint">闲置 15 分钟会锁定，未保存草稿会丢失。</p>' : ''}
+    <div id="discard-warning" hidden>放弃这条草稿？<button type="button" data-act="keep">继续编辑</button><button type="button" data-act="confirm-discard">确认放弃</button></div>
   </form>`
   getSelection()?.removeAllRanges()
   updateFields()
@@ -819,13 +917,13 @@ async function saveNote(e) {
     composer.close()
     await changed('note')
     if (panel.open && panel.classList.contains('outline')) panel.close()
-    toast(revision ? '已保存修改，旧稿已备份' : '手记已存入收件箱', route('notes', { id: result.id }), '查看')
+    toast(revision ? '已更新，旧稿已保留' : '已保存到手记', route('notes', { id: result.id }), '查看')
   } catch (error) {
     problem(error)
     if (error.status === 409 && draft?.revision) {
       const tip = $('.inline-error', composer)
-      tip.innerHTML = `这条手记在别处改过或已移动。你的文字还在这里，原稿没有被覆盖。
-        <button class="text-btn" data-act="separate">作为新手记继续编辑 ${icon('arrow', 14)}</button>`
+      tip.innerHTML = `原文件在别处改过。你的内容还在，可以另存为一条新手记。
+        <button class="text-btn" data-act="separate">另存为新手记 ${icon('arrow', 14)}</button>`
       tip.scrollIntoView({ block: 'nearest' })
     }
   } finally {
@@ -847,6 +945,7 @@ function finishDialog() {
   cancelSearch()
   if (panel.className === 'drawer') previewing = null
   panel.innerHTML = ''
+  delete panel.dataset.personal
 }
 export function setup(integration) {
   changePreferences = integration.changePreferences
@@ -878,7 +977,7 @@ export function setup(integration) {
     if (composer.open) return
     composer.innerHTML = ''
     if (draft && !meaningful(draft)) drafts.delete(draft.id)
-    if (meaningful(draft)) toast(`${pendingDrafts().length} 条未保存，仅暂留在此窗口。按 N 继续。`)
+    if (meaningful(draft)) toast(`${pendingDrafts().length} 条草稿暂存于当前窗口，按 N 继续。`)
     draft = null
     draftBadge()
   })
@@ -906,17 +1005,18 @@ export async function handle(btn) {
   if (act === 'copy-brief') return copyBrief()
   if (act === 'dismiss') return panel.close()
   if (act === 'set') return changePreferences({ [key]: value })
+  if (act === 'start-inbox') return changePreferences({ startInbox: !S.desk.preferences.startInbox })
   if (act === 'record') return changePreferences({ history: !S.desk.preferences.history })
   if (act === 'larger' || act === 'smaller')
     return changePreferences({ size: S.desk.preferences.size + (act === 'larger' ? 1 : -1) })
   if (act === 'clear-history') {
     show(
       'prefs',
-      '确认清除足迹',
-      head('清除阅读足迹') +
-        `<p class="hint">当前模式下 ${S.desk.history.length} 篇笔记的阅读位置将被清除。收藏、手记和原文都会保留。</p>
+      '清除阅读记录',
+      head('清除阅读记录') +
+        `<p class="hint">将清除 ${S.desk.history.length} 篇笔记的阅读记录和进度，不影响收藏、手记和原文。</p>
       <div class="actions"><button class="secondary" data-act="preferences">取消</button>
-        <button class="primary" data-act="confirm-clear">确认清除足迹</button></div>`
+        <button class="primary" data-act="confirm-clear">清除</button></div>`
     )
     return
   }
@@ -925,7 +1025,7 @@ export async function handle(btn) {
     await update('clear-history', { confirmed: true })
     panel.close()
     await changed('history')
-    return toast('阅读足迹已清除')
+    return toast('已清除阅读记录')
   }
   if (act === 'preview') return openPreview(page, match)
   if (act === 'close-preview') return closePreview()

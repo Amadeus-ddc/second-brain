@@ -21,6 +21,8 @@ import briefing
 import bulletins
 import catalog
 import local_answers
+import notes
+import progress
 from desk import Desk, EditConflict
 from morning import Morning
 
@@ -33,6 +35,10 @@ ASSETS = {
     "/following.js": ("following.js", "text/javascript"),
     "/inbox.js": ("inbox.js", "text/javascript"),
     "/inbox.css": ("inbox.css", "text/css"),
+    "/today.js": ("today.js", "text/javascript"),
+    "/today.css": ("today.css", "text/css"),
+    "/projects.js": ("projects.js", "text/javascript"),
+    "/talk.js": ("talk.js", "text/javascript"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
     "/ui.js": ("ui.js", "text/javascript"),
     "/views.js": ("views.js", "text/javascript"),
@@ -78,6 +84,16 @@ def shelves(lib):
         if entries:
             result.append({"title": catalog.clean(heading), "entries": entries})
     return result
+
+
+def talk_origin(home):
+    """Where the running T3 Code answers on this Mac. Loopback only, or nothing."""
+    try:
+        file = home / ".t3/userdata/server-runtime.json"
+        origin = json.loads(file.read_bytes())["origin"] if file.stat().st_size < 65536 else ""
+        return origin if re.fullmatch(r"http://127\.0\.0\.1:\d{2,5}", origin) else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
 
 
 def front(lib):
@@ -129,6 +145,8 @@ class LocalServer(ThreadingHTTPServer):
     # A browser may keep the old connection in FIN_WAIT after a restart. Reuse
     # the local address on POSIX, never share the port with an active listener.
     allow_reuse_address = os.name == "posix"
+    # Each window loads about twenty files at once and HTTP/1.0 opens a connection for each.
+    request_queue_size = 128
 
     def __init__(self, library, port, *, desk_root=None, read_only=False, refresh=None, inbox=None):
         self.library = library
@@ -167,13 +185,54 @@ class LocalServer(ThreadingHTTPServer):
             page = params.get("page", "0")
             if not re.fullmatch("[0-9]{1,4}", page):
                 raise ValueError("请选择有效的页码。")
-            return local_answers.conversations(
-                self.inbox.home,
-                params.get("id", ""),
-                int(page),
-                root=self.inbox.root,
-                providers=self.inbox.options.get("dialogs", []),
+            return local_answers.conversations(self.inbox.home, params.get("id", ""), int(page))
+        if path == "/api/personal/answers" and "q" in params and params.keys() <= {"q", "source"}:
+            source = params.get("source", "")
+            return {"answers": local_answers.search_answers(self.inbox.home, params["q"], 20, source=source)}
+        if path == "/api/personal/projects" and not params:
+            return {
+                "projects": progress.current(self.desk.root, self.library, self.inbox.home),
+                "notes": self.kept(),
+            }
+        if path == "/api/personal/notes" and params.keys() == {"q"}:
+            return {"notes": notes.match(notes.current(self.desk.root), params["q"])}
+        if path == "/api/personal/talk" and not params:
+            return {"origin": talk_origin(self.inbox.home)}
+        if path == "/api/personal/badge" and not params:
+            own = sum(n["kind"] == "待办" and not n["done"] for n in self.desk.snapshot()["notes"])
+            return {"open": briefing.badge(self.desk.root, self.inbox, own)}
+        raise KeyError()
+
+    def kept(self):
+        groups = notes.grouped(notes.current(self.desk.root))
+        return [{"subject": subject, "notes": rows} for subject, rows in groups.items()]
+
+    def personal_update(self, path, data):
+        """The only writes behind the second key. The desk's own store is never involved."""
+        if not isinstance(data, dict):
+            raise ValueError("需要 JSON 对象。")
+        if path == "/api/personal/mark" and data.keys() == {"day", "id", "action", "expect"}:
+            # `expect` is the decision being undone, so one window cannot undo another's.
+            if type(data["expect"]) is not int:
+                raise ValueError("请刷新后再试。")
+            return briefing.mark(
+                self.desk.root, self.inbox, data["day"], data["id"], data["action"], data["expect"]
             )
+        if path == "/api/personal/note" and data.keys() == {"id", "action", "expect"}:
+            now = dt.datetime.now(dt.timezone.utc)
+            stamp = notes.correct(self.desk.root, data["id"], data["action"], now, expect=data["expect"])
+            return {"notes": self.kept(), "changed": stamp}
+        if path == "/api/personal/adopt" and data.keys() == {"project", "day", "token"}:
+            token = data["token"]
+            if not isinstance(token, str) or not re.fullmatch(r"(?:[0-9a-f]{64})?", token):
+                raise ValueError("请重新打开预览。")
+            result = progress.adopt(
+                self.desk.root, self.library, data["project"], data["day"], token=token
+            )
+            if token and self.refresh:
+                with self.refresh_lock:
+                    self.refresh()
+            return result
         raise KeyError()
 
 
@@ -237,9 +296,10 @@ class Handler(BaseHTTPRequestHandler):
             inbox_access = self.server.inbox_key and secrets.compare_digest(
                 self.headers.get("X-Inbox-Key", "").encode(), self.server.inbox_key.encode()
             )
-            if parsed.path.startswith("/api/personal/"):
-                if post or not inbox_access:
-                    return self.send(403, "请从第二大脑应用或本机启动脚本进入汇总。")
+            private = parsed.path.startswith("/api/personal/")
+            if private and not inbox_access:
+                return self.send(403, "请从第二大脑应用或本机启动脚本进入。")
+            if private and not post:
                 fields = parse_qs(parsed.query, max_num_fields=3, keep_blank_values=True)
                 if any(len(v) != 1 for v in fields.values()):
                     raise ValueError("请检查汇总选项。")
@@ -247,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             elif post:
                 if self.server.desk.read_only:
                     return self.send(403, "当前窗口为只读模式。")
-                if not re.fullmatch("/api/desk/[a-z-]+", parsed.path) or parsed.query:
+                if not re.fullmatch("/api/(?:desk|personal)/[a-z-]+", parsed.path) or parsed.query:
                     return self.send(404, "没有该接口。")
                 if self.headers.get_content_type() != "application/json" or self.headers.get(
                     "Transfer-Encoding"
@@ -258,6 +318,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(413, "内容过长，请分开保存。")
                 self.connection.settimeout(8)
                 data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if private:
+                    result = self.server.personal_update(parsed.path, data)
+                    return self.send(200, json.dumps(result, ensure_ascii=False), "application/json")
                 if (
                     parsed.path == "/api/desk/settings"
                     and isinstance(data, dict)
@@ -300,8 +363,8 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except (sqlite3.Error, OSError):
-            if post or self.path.startswith("/api/desk"):
-                return self.send(503, "无法打开书桌数据，请检查文件夹权限与剩余磁盘空间。")
+            if post or self.path.startswith(("/api/desk", "/api/personal")):
+                return self.send(503, "无法打开本机数据，请检查文件夹权限与剩余磁盘空间。")
             return self.send(503, "索引暂时不可用，请稍后重试或在终端运行 ./brain build。")
 
 
@@ -326,6 +389,11 @@ def serve(library, args, *, refresh=None):
         link = server.url + ("#key=" + server.token if library.private else "")
         if server.inbox_key:
             link += "#desk=" + server.inbox_key
+        if inbox:
+            # The first full-text look at past answers reads cold files. Do it before it is needed.
+            threading.Thread(
+                target=lambda: local_answers.search_answers(inbox.home, "第二大脑", 1), daemon=True
+            ).start()
         if opt.desktop:
             print(link, flush=True)
             # The app owns its local process. It should also exit if the app is force-quit.

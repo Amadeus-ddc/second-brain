@@ -10,12 +10,12 @@
 
 | 文件 | 栏目 |
 | --- | --- |
-| `reports/YYYY-MM-DD/mail.md` | 邮箱日报 |
-| `reports/YYYY-MM-DD/groups.md` | 微信群聊 |
+| `reports/YYYY-MM-DD/mail.md` | 邮件 |
+| `reports/YYYY-MM-DD/groups.md` | 微信群 |
 | `reports/YYYY-MM-DD/official.md` | 公众号 |
-| `reports/YYYY-MM-DD/canvas.md` | 课程提醒 |
+| `reports/YYYY-MM-DD/canvas.md` | 课程 |
 | `reports/YYYY-MM-DD/ai.md` | 每日阅读 |
-| `reports/YYYY-MM-DD/week.md` | 每周回顾 |
+| `reports/YYYY-MM-DD/week.md` | 周报 |
 
 有一份现成的摘要时，可以直接导入。下面每条命令独立使用。
 
@@ -39,7 +39,7 @@ python3 start.py sources aihot
 python3 start.py sources status
 ```
 
-只在运行第一条命令时联网。通过 [AIHOT 日报接口](https://aihot.news/openapi-v1.json) 取北京时间当天的公开日报，保留来源和阅读链接，按条目去重，写入 `reports/YYYY-MM-DD/ai.md`。可以用 `--day YYYY-MM-DD` 指定历史日期。它显示在「今日汇总 → 每日阅读」，不会自动生成知识库文章。
+只在运行第一条命令时联网。通过 [AIHOT 日报接口](https://aihot.news/openapi-v1.json) 取北京时间当天的公开日报，保留来源和阅读链接，按条目去重，写入 `reports/YYYY-MM-DD/ai.md`。可以用 `--day YYYY-MM-DD` 指定历史日期。它显示在「今天」右侧的「每日阅读」，不会自动生成知识库文章。
 
 - `added` 表示导入完成。有效的空刊会显示 0 条。
 - `existing` 表示已有同日阅读文件或知识库日报，原样保留。用状态命令检查是否可读。
@@ -49,7 +49,7 @@ python3 start.py sources status
 
 ## 手动放入对话结论
 
-将用户指定的最终答复保存成 Markdown，每个文件一个标题。ChatGPT、Gemini 或其他平台可以用 `other`。
+将用户指定的最终答复保存成 Markdown，每个文件一个标题。Gemini 用 `gemini`，ChatGPT 或其他平台用 `other`。
 
 ```sh
 python3 start.py sources add other "选课结论.md"
@@ -58,7 +58,7 @@ python3 start.py sources add claude "阅读方法.md"
 python3 start.py sources status --dialogs
 ```
 
-文件放入 `answers/other/`、`answers/codex/` 或 `answers/claude/`。文件名用作标题，点开才读正文。这里是「对话结论」，不会进入提炼今日要点的材料。若想保存一份已有的邮件或课程总结，直接用 `add mail` 或 `add canvas`。不要导入完整聊天日志、内部过程或工具调用。
+文件放入 `answers/other/`、`answers/codex/`、`answers/claude/` 或 `answers/gemini/`。文件名用作标题，在「对话 → 以前的结论」查看。它们不参与今日要点，整理「记着的事」时会读到，带 `--inbox` 的 MCP 也能查到。若想保存一份已有的邮件或课程总结，直接用 `add mail` 或 `add canvas`。不要导入完整聊天日志、内部过程或工具调用。
 
 ## 导入已有笔记
 
@@ -133,7 +133,7 @@ python3 start.py sources add official "公众号摘要.md"
 
 `wechat_daily` 指向[晨报目录](#从微信开始)。`codex_tasks` 对应[已有任务](#复用定时总结)，需要有 `target_thread_id`。两者都只读已有结果。
 
-`dialogs` 只影响「对话结论」。它可以读本机 Codex 的会话索引与历史、Claude Code 的主会话和 T3 的本地记录。云端独有的记录不会自动出现。应用升级改变存储结构时，可改用[单文件导入](#手动放入对话结论)。
+`dialogs` 决定能读哪些应用的对话。打开后，最终答复会出现在「以前的结论」和搜索里，整理「记着的事」和项目进展时会用到，带 `--inbox` 的 MCP 客户端也能查到。没列出的应用不会打开它的记录。它可以读本机 Codex 的会话索引与历史、Claude Code 的主会话和 T3 的本地记录。云端独有的记录不会自动出现。应用升级改变存储结构时，可改用[单文件导入](#手动放入对话结论)。
 
 ### 微信晨报格式
 

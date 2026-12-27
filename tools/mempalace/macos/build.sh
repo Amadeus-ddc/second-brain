@@ -16,7 +16,7 @@ mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$stage/Desk.icon
 cp "$here/Info.plist" "$bundle/Contents/Info.plist"
 /usr/bin/plutil -lint "$bundle/Contents/Info.plist"
 /usr/bin/xcrun swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx13.0" \
-  -framework WebKit -framework AppKit "$here/DeskApp.swift" -o "$bundle/Contents/MacOS/ReadingDesk"
+  -framework WebKit -framework AppKit "$here/DeskApp.swift" "$here/Talk.swift" -o "$bundle/Contents/MacOS/ReadingDesk"
 /usr/bin/xcrun swift "$here/Icon.swift" "$stage/Desk.iconset"
 /usr/bin/iconutil -c icns "$stage/Desk.iconset" -o "$bundle/Contents/Resources/Desk.icns"
 /usr/bin/codesign --force --sign - "$bundle"

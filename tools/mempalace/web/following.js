@@ -21,7 +21,7 @@ function row(item, attributes = '') {
   const context = compact
     ? title.includes('<mark>')
       ? ''
-      : `<span>正文提到 ${h(item.terms.join('、'))}</span>`
+      : `<span>提到 ${h(item.terms.join('、'))}</span>`
     : item.excerpt
       ? `<p>${stem(item.excerpt, words)}</p>`
       : ''
@@ -36,7 +36,7 @@ export function watchRail() {
   const picks = pickStories(rows, S.home.latest[0]?.vault_path, S.home.headlines)
   if (!picks.length) return ''
   return `<section class="watch-rail">
-    ${heading('我的关注', go('#review?watch=0', '近 7 天 · ' + rows.length + ' 条'))}
+    ${heading('关注词', go('#review?watch=0', '近 7 天 · ' + rows.length + ' 条'))}
     ${picks.map((item) => row(item)).join('')}
   </section>`
 }
@@ -54,10 +54,10 @@ export function watchList(report) {
     return row(item, `data-order="${index}" data-keys="${keys}"`)
   }
   return `<section class="watch-list">
-    ${heading('我的关注', followButton())}
+    ${heading('关注词', followButton())}
     <nav aria-label="按关注词筛选">${filters.join('')}</nav>
     <div class="watch-top">${items.map(render).join('')}</div>
-    <p class="hint" hidden>这段时间的报道里没有找到匹配内容。</p>
+    <p class="hint" hidden>这段时间没提到这些词。</p>
     <details hidden><summary><span></span>${icon('down', 15)}</summary><div></div></details>
     <div class="watch-other" hidden></div>
   </section>`
@@ -83,6 +83,6 @@ export function filterStories(button) {
   more.open = false
   more.hidden = visible.length <= 4
   $('div', more).replaceChildren(...visible.slice(4))
-  $('summary span', more).textContent = visible.length > 4 ? `还有 ${visible.length - 4} 条报道` : ''
+  $('summary span', more).textContent = visible.length > 4 ? `展开其余 ${visible.length - 4} 条` : ''
   $('.hint', section).hidden = visible.length !== 0
 }

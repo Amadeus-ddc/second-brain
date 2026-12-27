@@ -26,6 +26,7 @@ import {
   openTasks,
   projectName,
   projectStep,
+  projectArt,
   relatedNotes,
   dateOffset,
   dayDiff,
@@ -41,6 +42,7 @@ import {
 } from './ui.js'
 import { storyTarget, followButton, watchList, watchRail } from './following.js'
 
+const up = `<a class="go quiet up-link" href="#library">${icon('left', 15)}资料库</a>`
 const dayStamp = (day) => `<time datetime="${h(day)}">${fmt(day)}</time>`
 const byType = (role) => S.items.filter((i) => i.role === role)
 const priority = (item) => S.home.events.find((e) => e.project === item.project)?.day || ''
@@ -56,7 +58,8 @@ export function concise(item) {
 
 function covers() {
   const backlog = savedPages(dueNow())
-  const unfinished = savedPages(S.desk.history.filter((i) => i.progress < 0.995))
+  // Opening a page for a moment is not the same as having started to read it.
+  const unfinished = savedPages(S.desk.history.filter((i) => i.progress >= 0.03 && i.progress < 0.995))
   const curated = S.home.shelves.flatMap((group) => group.entries.map((e) => S.cards.get(e.page)))
   const archive = unique([...curated, ...byType('knowledge')]).filter(
     (i) =>
@@ -86,7 +89,7 @@ function covers() {
 export function cover() {
   const list = covers()
   const count = list.length
-  if (!count) return `<section class="cover"><h1>第二大脑</h1>${empty('本机还没有可读的笔记。')}</section>`
+  if (!count) return `<section class="cover"><h1>第二大脑</h1>${empty('还没有笔记。')}</section>`
   S.cover = ((S.cover % count) + count) % count
   const item = list[S.cover]
   const path = item.vault_path,
@@ -94,35 +97,35 @@ export function cover() {
     due = dueNow().find((b) => b.page === path)
   const resume = read && read.progress < 0.995
   const section = resume
-    ? '继续阅读'
+    ? '继续读'
     : due
       ? '到期重读'
       : item.role === 'review'
-        ? '专题复盘'
+        ? '复盘'
         : item.role === 'decision'
-          ? '重看决定'
-          : '今日重读'
+          ? '旧决定'
+          : '推荐重读'
   const issue = item.role === 'daily' && /^AI HOT/.test(item.title)
   const chapter = issue && resume && read.label?.match(/^\d+[.、)．]\s*(.+)$/)?.[1]
-  const title = clip(chapter || (issue ? 'AI HOT 日报' : item.title), 50)
+  const title = clip(chapter || (issue ? '每日阅读' : item.title), 50)
   const pieces = title.match(/^(.{6,16}?[，、：])(.{5,16})$/u)
   const size = title.replace(/[a-z0-9 ,.-]/gi, 'x').replace(/xx/g, 'x').length
   const lead = issue
     ? chapter
-      ? 'AI HOT 日报 · ' + fmt(item.date)
+      ? '每日阅读 · ' + fmt(item.date)
       : fmt(item.date) + ' · ' + (read?.label || concise(item))
     : resume && read.label
       ? read.label
       : concise(item)
   const dt = new Date(S.home.today + 'T12:00:00')
-  return `<section class="cover" aria-label="今天的阅读">
+  return `<section class="cover" aria-label="推荐阅读">
     <div class="landscape" aria-hidden="true"></div>
     <div class="cover-copy">
       <div class="dateline"><b>${h(section)}</b><i></i>${dt.getMonth() + 1} 月 ${dt.getDate()} 日<span>${dt.toLocaleDateString('zh-CN', { weekday: 'long' })}</span></div>
       <h1 data-length="${size > 26 ? 'long' : size > 18 ? 'mid' : 'short'}"><a href="${pageLink(path)}">${pieces ? h(pieces[1]) + '<span>' + h(pieces[2]) + '</span>' : h(title)}</a></h1>
       <p>${resume ? `<strong>${progressLabel(read.progress)}</strong>` : ''}${h(clip(lead, 80))}</p>
       <div class="cover-actions">
-        <a class="primary" href="${pageLink(path)}">${resume ? '接着读' : due ? '重新阅读' : '开始阅读'} ${icon('arrow', 17)}</a>
+        <a class="primary" href="${pageLink(path)}">${resume ? '接着读' : due ? '重读' : '开始读'} ${icon('arrow', 17)}</a>
         ${saveButton(path)}
         ${count > 1 ? `<button class="text-btn quiet" data-act="rotate">${icon('shuffle', 16)}换一篇</button>` : ''}
       </div>
@@ -132,14 +135,12 @@ export function cover() {
 function projectRow(item) {
   const event = priority(item),
     { active, completed, state, text } = projectStep(item)
-  const image = ['field-notes', 'second-brain', 'board-games'].includes(item.project)
-    ? item.project
-    : 'second-brain'
+  const image = projectArt(item.project)
   const control = active
-    ? action('done', '完成待办', 'check', 'small-btn active-task', 16, `data-id="${active.id}"`)
+    ? action('done', '标为完成', 'check', 'small-btn active-task', 16, `data-id="${active.id}"`)
     : action(
         'make-task',
-        completed ? '写下一步' : '把下一步加入待办',
+        completed ? '记下一步' : '加入待办',
         'task',
         'small-btn',
         18,
@@ -149,7 +150,7 @@ function projectRow(item) {
     <a class="project-link" href="${pageLink(item.vault_path)}">
       ${art(image, 82)}
       <div><div class="project-name"><h3>${h(item.title)}</h3>
-        ${event ? `<time title="最近记录于 ${fmt(event)}">${short(event)}</time>` : ''}</div>
+        ${event ? `<time title="最近更新 ${fmt(event)}">${short(event)}</time>` : ''}</div>
         <p>${active || completed ? `<span class="small-label">${state}</span>` : ''}${h(text)}</p></div>
     </a>
     ${S.desk.readOnly ? '' : control}
@@ -157,7 +158,7 @@ function projectRow(item) {
 }
 function latest() {
   const issue = S.home.latest[0]
-  if (!issue) return empty('还没有日报。')
+  if (!issue) return empty('还没有 每日阅读。')
   const leads = S.home.headlines.map((l, i) => {
     const hit = S.desk.digest?.find((row) => row.page === issue.vault_path && row.title === l.title)
     const topic = hit ? `<small title="${h(hit.terms.join(' · '))}">关注</small>` : ''
@@ -170,10 +171,10 @@ function latest() {
         `<a href="${pageLink(it.vault_path)}"><time>${short(it.date)}</time>${h(clip(concise(it), 37))}</a>`
     )
   return `<section class="daily-rail">
-    ${heading('最新日报', go('#review', '回看'))}
+    ${heading('每日阅读', go('#review', '全部'))}
     <div class="issue-line"><a href="${pageLink(issue.vault_path)}"><i></i>每日阅读<span>${fmt(issue.date)}</span></a>${saveButton(issue.vault_path)}</div>
     <div class="issue-links">${(leads.length ? leads : older).slice(0, 3).join('')}</div>
-    <a class="read-issue" href="${pageLink(issue.vault_path)}">阅读本期 ${icon('arrow', 16)}</a>
+    <a class="read-issue" href="${pageLink(issue.vault_path)}">看全文 ${icon('arrow', 16)}</a>
   </section>`
 }
 function attention() {
@@ -186,20 +187,20 @@ function attention() {
   return `<section class="attention" aria-label="今天可以处理">
     ${pending.length ? `<a href="${h(route('notes', { kind: '待办', done: 'no' }))}">${icon('check', 16)}${pending.length} 项待办<span>${h(clip(pending[0].text, 36))}</span>${icon('right', 14)}</a>` : ''}
     ${due.length ? `<a href="#library?role=due">${icon('clock', 16)}${due.length} 篇到期重读${icon('right', 14)}</a>` : ''}
-    ${missed ? `<a href="#review?days=30">${icon('daily', 16)}上次阅读后新增 ${missed} 期日报${icon('right', 14)}</a>` : ''}
+    ${missed ? `<a href="#review?days=30">${icon('daily', 16)}有 ${missed} 期新的每日阅读${icon('right', 14)}</a>` : ''}
   </section>`
 }
-function decisions() {
-  return `<section>${heading('过去的决定', go(route('timeline', { kind: '决定' }), '时间线'))}
+export function decisions() {
+  return `<section>${heading('做过的决定', go(route('timeline', { kind: '决定' }), '全部'))}
     ${
       S.home.decisions
         .slice(0, 3)
         .map(
           (i) => `<div class="decision-line">
     <a href="${pageLink(i.vault_path)}"><time>${fmt(i.date)}</time><span>${h(i.title)}</span></a>
-    ${!S.desk.readOnly ? `<button class="text-btn" data-act="correct" data-page="${h(i.vault_path)}">补充判断</button>` : ''}</div>`
+    ${!S.desk.readOnly ? `<button class="text-btn" data-act="correct" data-page="${h(i.vault_path)}">更新看法</button>` : ''}</div>`
         )
-        .join('') || empty('还没有登记决定。')
+        .join('') || empty('还没有记录过决定。')
     }
     </section>`
 }
@@ -221,13 +222,13 @@ export function commonplace(offset = 0) {
     count > 1
       ? `<button type="button" class="quiet text-btn" data-act="revisit" data-offset="${(offset + 1) % count}">${icon('shuffle', 15)} 换一条</button>`
       : ''
-  return `${heading('我的摘录', change)}
+  return `${heading('旧摘录', change)}
     <a class="excerpt-page" href="${h(route('note', { p: note.source, jot: note.id }))}" title="回到原句">
       <blockquote>${h(clip(note.quote, 112))}</blockquote>
       <span>${h(clip(title, 42))} ${icon('arrow', 15)}</span>
     </a>
-    <div class="excerpt-date"><time>${fmt(note.created)} 摘录</time>
-      ${go(route('notes', { id: note.id }), note.text ? '当时的想法' : '查看手记')}</div>`
+    <div class="excerpt-date"><time>${fmt(note.created)}</time>
+      ${go(route('notes', { id: note.id }), note.text ? '看想法' : '看手记')}</div>`
 }
 
 function rhythm(end = S.home.today, days = 30) {
@@ -239,7 +240,7 @@ function rhythm(end = S.home.today, days = 30) {
     const events = S.home.events.filter((e) => e.known === day)
     const count = Number(!!issue) + events.length + notes.length
     const detail = [
-      issue ? '1 期日报' : '',
+      issue ? '1 期 每日阅读' : '',
       events.length ? events.length + ' 条记录' : '',
       notes.length ? notes.length + ' 条手记' : '',
     ]
@@ -251,21 +252,21 @@ function rhythm(end = S.home.today, days = 30) {
   })
   return `<div class="rhythm" aria-label="按日期打开记录">
     <div>${bars.join('')}</div><div class="axis"><time>${short(dateOffset(1 - days, end))}</time>
-    <span>按资料可查日期</span><time>${short(end)}</time></div></div>`
+    <span>点选查看当天</span><time>${short(end)}</time></div></div>`
 }
 export function home() {
   const projects = S.home.projects.slice().sort((a, b) => priority(b).localeCompare(priority(a)))
   return `<div class="front"><div id="cover">${cover()}</div>${attention()}
     <div class="spread">
       <div class="column">
-        <section>${heading('我的项目', go('#library?role=project', '全部项目'), counter(projects.length))}
-          <div class="projects">${projects.slice(0, 4).map(projectRow).join('') || empty('没有已登记的项目。')}</div>
+        <section>${heading('项目', go('#library?role=project', '全部'), counter(projects.length))}
+          <div class="projects">${projects.slice(0, 4).map(projectRow).join('') || empty('还没有项目。')}</div>
         </section>
         ${decisions()}
       </div>
       <div class="column"><div>${latest()}</div>
         ${watchRail()}
-        <section>${heading('近三十天', go('#timeline', '按日看'))}${rhythm()}</section>
+        <section>${heading('近 30 天', go('#timeline', '时间线'))}${rhythm()}</section>
         ${S.desk.notes.some((n) => n.quote && S.cards.has(n.source)) ? `<section id="revisit">${commonplace()}</section>` : ''}
       </div>
     </div>
@@ -298,22 +299,30 @@ function pager(total, page, limit, href) {
 }
 const pageNo = (req, total, limit) =>
   Math.min(Math.max(Math.trunc(Number(req)) || 1, 1), Math.ceil(total / limit) || 1)
-const byProgress = { saved: '收藏', due: '到期重读', history: '阅读足迹' }
+const byProgress = { saved: '收藏', due: '到期重读', history: '阅读记录' }
 function librarySide(role) {
   const buckets = { saved: S.desk.saved.length, history: S.desk.history.length, due: dueNow().length }
   const row = (r, t, glyph, count) =>
     `<a href="${h(route('library', { role: r }))}" ${role === r ? 'aria-current="page"' : ''}>${icon(glyph, 17)}${h(t)}${count != null ? `<small>${count}</small>` : ''}</a>`
+  const place = (view, t, glyph, count) =>
+    `<a href="#${view}">${icon(glyph, 17)}${h(t)}${count != null ? `<small>${count}</small>` : ''}</a>`
   return `<aside class="shelf">
-    <h1>知识库</h1>
+    <h1>资料库</h1>
     <nav aria-label="笔记分类">
       ${S.home.shelves.length ? row('guide', '专题书架', 'knowledge') : ''}
       ${row('', '全部笔记', 'library', S.items.length)}
+      <hr>
+      ${place('review', '每日阅读', 'daily', S.home.counts.daily)}
+      ${place('timeline', '时间线', 'timeline')}
+      ${place('notes', '手记', 'notes', S.desk.notes.length)}
+      ${personal ? place('chats', '以前的结论', 'chats') : ''}
       ${Object.entries(byProgress)
+        .filter(([r]) => r !== 'due' || buckets.due)
         .map(([r, t]) => row(r, t, { saved: 'bookmark', due: 'clock', history: 'review' }[r], buckets[r]))
         .join('')}
       <hr>
       ${Object.entries(roles)
-        .filter(([r]) => S.home.counts[r])
+        .filter(([r]) => S.home.counts[r] && !['daily', 'project'].includes(r))
         .map(([r, t]) => row(r, t, r, S.home.counts[r]))
         .join('')}
     </nav></aside>`
@@ -339,7 +348,7 @@ function guide() {
     <div class="guide">
       <div class="shelf-intro">
         <div><h2>专题书架</h2>
-        <button class="text-btn" data-act="search">${icon('search', 16)}搜索全部 ${S.items.length} 篇笔记 <kbd>⌘ K</kbd></button></div>
+        <button class="text-btn" data-act="search">${icon('search', 16)}搜全部 ${S.items.length} 篇笔记 <kbd>⌘ K</kbd></button></div>
         <svg class="art" viewBox="0 0 300 116" role="presentation" aria-hidden="true"><use href="/art.svg#shelf"/></svg>
       </div>
       ${groups
@@ -351,7 +360,7 @@ function guide() {
         </section>`
         })
         .join('')}
-      <div class="guide-foot">${go(obsidian('wiki/index.md'), '在 Obsidian 查看目录', 'external')}
+      <div class="guide-foot">${go(obsidian('wiki/index.md'), '在 Obsidian 打开目录', 'external')}
         ${go(route('library', { role: '' }), '全部笔记')}</div>
     </div></div>`
 }
@@ -401,22 +410,22 @@ export async function library(params, isSearch) {
   const link = (n) => route(view, { q, sort, role, page: n })
   const reset = isSearch || q ? go(route('library', { role }), '清除搜索') : ''
   const blank = {
-    history: '打开一篇笔记，读到的位置会保存在这里。',
-    saved: '点书签收藏一篇笔记，留着下次再看。',
-    due: '没有到期的笔记。阅读时可预约重读。',
+    history: '读过的笔记会记在这里。',
+    saved: '点书签就能收藏笔记。',
+    due: '没有到期的重读。阅读页可以安排重读日期。',
   }[role]
   return `<div class="library layout">${librarySide(role)}
     <section class="flow-list">
       ${heading(isSearch ? '搜索结果' : title, reset, items.length)}
       <form class="filters" data-view="${view}" role="search">
         <input type="hidden" name="role" value="${h(role)}">
-        ${queryBar(q, isSearch ? '搜全文' : '标题与摘要')}
-        <select name="sort" aria-label="排序">${option('', response?.window ? '按归档日期' : isSearch ? '按相关度' : custom ? '按保存顺序' : '最近更新', sort)}
-         ${option('name', '按标题', sort)}${option('oldest', '较早的在前', sort)}${custom || isSearch ? option('date', '较新的在前', sort) : ''}</select>
+        ${queryBar(q, isSearch ? '搜全文…' : '筛标题和摘要…')}
+        <select name="sort" aria-label="排序">${option('', response?.window ? '按日期' : isSearch ? '按相关度' : custom ? '按保存顺序' : '最近更新', sort)}
+         ${option('name', '按标题', sort)}${option('oldest', '最早在前', sort)}${custom || isSearch ? option('date', '最新在前', sort) : ''}</select>
         <button type="submit" class="secondary">${isSearch ? '搜索' : '筛选'}</button>
       </form>
       ${response?.notice ? `<p class="notice">${h(response.notice)}</p>` : ''}
-      ${response?.window ? `<p class="hint">按归档日期筛选，最多显示最近 40 条。${response.window.role === 'daily' ? go('#review', '日报回看') : ''}</p>` : isSearch ? `<p class="hint">显示相关度最高的至多 40 条记录。${go(route('library', { role, q }), '改查标题和摘要')}</p>` : q && !custom ? `<p class="hint">${go(route('search', { role, q }), '查找正文和相关内容')}</p>` : ''}
+      ${response?.window ? `<p class="hint">按日期筛选，最多显示 40 条。${response.window.role === 'daily' ? go('#review', '看 每日阅读') : ''}</p>` : isSearch ? `<p class="hint">最多显示 40 条。${go(route('library', { role, q }), '只筛标题和摘要')}</p>` : q && !custom ? `<p class="hint">${go(route('search', { role, q }), '搜全文')}</p>` : ''}
       <div class="entries">${
         items
           .slice((page - 1) * limit, page * limit)
@@ -430,7 +439,7 @@ export async function library(params, isSearch) {
           })
           .join('') ||
         empty(
-          q ? '这个分类里没有找到相关笔记。' : blank || '还没有笔记。',
+          q ? '没找到相关笔记。' : blank || '还没有笔记。',
           q ? reset : go('#library', '浏览全部笔记')
         )
       }</div>
@@ -449,7 +458,7 @@ export function noteCard(n, compact = false) {
   ].filter(Boolean)
   const toggler = action(
     'done',
-    n.done ? '移回待处理' : n.kind === '待办' ? '标为完成' : '标为已整理',
+    n.done ? '移回待处理' : n.kind === '待办' ? '标为完成' : '标为已处理',
     'check',
     n.done ? 'checked' : '',
     15,
@@ -458,7 +467,7 @@ export function noteCard(n, compact = false) {
   return `<article class="jot ${n.done ? 'done' : ''}" id="j${h(n.id)}">
     <div class="meta">${icon(kindIcons[n.kind], 15)}
       ${context.map((c) => `<span>${h(c)}</span>`).join('')}
-      ${n.done ? `<span>${n.kind === '待办' ? '已完成' : '已整理'}</span>` : ''}
+      ${n.done ? `<span>${n.kind === '待办' ? '已完成' : '已处理'}</span>` : ''}
       ${S.desk.readOnly ? '' : toggler}
     </div>
     ${n.quote ? `<blockquote>${h(compact ? clip(n.quote, 90) : n.quote)}</blockquote>` : ''}
@@ -466,9 +475,9 @@ export function noteCard(n, compact = false) {
     <div class="refs">${url ? go(url, n.quote ? '回到原句 · ' + item.title : item.title, n.quote ? 'quote' : 'link') : ''}
     ${
       compact
-        ? go(route('notes', { id: n.id }), '查看手记')
+        ? go(route('notes', { id: n.id }), '详情')
         : `<div class="actions">
-      ${n.revision && !S.desk.readOnly ? `<button class="text-btn" type="button" data-act="edit-note" data-id="${n.id}">${icon('edit', 15)}修改文字</button>` : ''}
+      ${n.revision && !S.desk.readOnly ? `<button class="text-btn" type="button" data-act="edit-note" data-id="${n.id}">${icon('edit', 15)}编辑</button>` : ''}
       ${go(obsidian(n.path), '在 Obsidian 打开', 'external')}</div>`
     }</div>
   </article>`
@@ -497,15 +506,15 @@ export function notes(params) {
   const link = (n) => route('notes', { kind, q, project, done, source, page: n })
   const clear = id || q || project || done || source ? go('#notes', '清除筛选') : ''
   return `<div class="browse">
-    <div class="page-heading"><h1>我的手记</h1><div class="actions">${clear}${!S.desk.readOnly ? `<button class="secondary" data-act="new-draft">${icon('plus', 16)}写一条</button>` : ''}</div></div>
-    <p class="intro">${origin ? `关联 ${go(pageLink(source), origin.title, 'link')} · ${scoped.length} 条` : notes.length ? `已保存 ${notes.length} 条${openTasks().length ? ` · ${openTasks().length} 项待办未完成` : ''}` : S.desk.readOnly ? '这个窗口只供阅读。' : '阅读时选中文字就能摘录，按 N 随时记下想法。'}</p>
-    ${unavailable ? `<p class="notice">有 ${unavailable} 个文件已移动、不可读或来源受限。可在 inbox/markdown 查看原稿。</p>` : ''}
+    ${up}<div class="page-heading"><h1>手记</h1><div class="actions">${clear}${!S.desk.readOnly ? `<button class="secondary" data-act="new-draft">${icon('plus', 16)}记一条</button>` : ''}</div></div>
+    <p class="intro">${origin ? `关联 ${go(pageLink(source), origin.title, 'link')} · ${scoped.length} 条` : notes.length ? `共 ${notes.length} 条${openTasks().length ? ` · ${openTasks().length} 项待办` : ''}` : S.desk.readOnly ? '当前为只读模式。' : '选中文字可摘录，按 N 随时记一条。'}</p>
+    ${unavailable ? `<p class="notice">有 ${unavailable} 条手记的原文件读不到，可在 inbox/markdown 查看。</p>` : ''}
     ${tabs('notes', filters, { kind, q, project, done, source }, 'kind')}
     <form class="filters" data-view="notes" role="search">
       <input type="hidden" name="source" value="${h(source)}">
       <input type="hidden" name="kind" value="${h(kind)}">
-      ${queryBar(q, '搜索手记和摘录')}
-      <select name="project" aria-label="按项目筛选">${option('', '所有项目', project)}
+      ${queryBar(q, '搜手记…')}
+      <select name="project" aria-label="按项目筛选">${option('', '全部项目', project)}
         ${S.home.projects.map((p) => option(p.project, p.title, project)).join('')}</select>
       <select name="done" aria-label="按进度筛选">${option('', '全部状态', done)}${option('no', '待处理', done)}${option('yes', '已处理', done)}</select>
       <button type="submit" class="secondary">筛选</button>
@@ -516,28 +525,28 @@ export function notes(params) {
         .map((n) => noteCard(n))
         .join('') ||
       empty(
-        notes.length ? '没有符合这个条件的手记。' : '第一条手记会保存在收件箱里。',
-        notes.length ? go('#notes', '查看全部') : go('#library', '挑篇文章')
+        notes.length ? '没有符合条件的手记。' : '还没有手记，按 N 记第一条。',
+        notes.length ? go('#notes', '查看全部') : go('#library', '去资料库看看')
       )
     }</div>
     ${pager(list.length, page, limit, link)}
-    <p class="hint">手记保存在 inbox/markdown。勾选只标记本机处理进度，不会改写项目和 Markdown。</p></div>`
+    <p class="hint">手记存在 inbox/markdown，勾选不会改写原 Markdown 文件。</p></div>`
 }
 function dateInput(name, value) {
   return `<label class="date">截至<input type="date" aria-label="截止日期" name="${name}" value="${h(value || S.home.today)}" max="${S.home.today}" min="2000-01-01" required></label>`
 }
 export function eventList(events, projectPage = false) {
-  if (!events.length) return empty('这一范围内还没有可核对的记录。')
+  if (!events.length) return empty('这段时间没有记录。')
   return `<div class="events">${events
     .map(
       (evt) => `<article class="event">
     ${dayStamp(evt.day)}
     <div class="trail">
       <div class="meta"><strong>${h(evt.kind)}</strong>${projectPage ? '' : `<span>${h(projectName(evt.project))}</span>`}
-      ${evt.private ? icon('lock', 14) : ''}${evt.known !== evt.day ? `<span>${fmt(evt.known)} 可查</span>` : ''}</div>
+      ${evt.private ? icon('lock', 14) : ''}${evt.known !== evt.day ? `<span>${fmt(evt.known)} 记录</span>` : ''}</div>
       <p>${h(evt.summary)}</p>
-      <div class="refs">${evt.evidence ? preview(evt.evidence.split('#')[0], evt.kind === '日记' ? '查看日记' : '核对依据') : '<span>私人依据</span>'}
-      ${(!projectPage || evt.path.includes('decisions/')) && evt.path !== evt.evidence ? go(pageLink(evt.path), '现行笔记') : ''}</div>
+      <div class="refs">${evt.evidence ? preview(evt.evidence.split('#')[0], evt.kind === '日记' ? '查看日记' : '查看来源') : '<span>私人记录</span>'}
+      ${(!projectPage || evt.path.includes('decisions/')) && evt.path !== evt.evidence ? go(pageLink(evt.path), '相关笔记') : ''}</div>
     </div></article>`
     )
     .join('')}</div>`
@@ -569,7 +578,7 @@ export async function timeline(params) {
     day && !kind
       ? S.desk.notes.filter((n) => n.created.startsWith(end) && (!project || n.project === project))
       : []
-  return `<div class="browse timeline"><div class="page-heading"><h1>时间线</h1>
+  return `<div class="browse timeline">${up}<div class="page-heading"><h1>时间线</h1>
     ${tabs(
       'timeline',
       [
@@ -591,7 +600,6 @@ export async function timeline(params) {
       ${since && !day ? `<input name="since" aria-label="起始日期" type="date" value="${h(since)}">` : ''}
       <a class="reset" href="#timeline">重置</a>
     </form>
-    <div class="sub">${day ? '只看当天可查的记录，日期标在事件发生当天。' : '按事件日排序，依据晚到的记录会推迟出现。'}打开原页可看到后续修订。</div>
     ${
       day
         ? `<div class="day-picker">
@@ -604,7 +612,7 @@ export async function timeline(params) {
     ${issue ? entry(issue) : ''}
     ${jots.map((n) => noteCard(n, true)).join('')}
     ${events.length || (!issue && !jots.length) ? eventList(events) : ''}
-    ${response.events.length >= 500 ? '<p class="hint">最多显示 500 条，可缩小日期范围。</p>' : ''}
+    ${response.events.length >= 500 ? '<p class="hint">最多显示 500 条，可缩短时间范围。</p>' : ''}
     </div>`
 }
 
@@ -618,13 +626,13 @@ function issueCalendar(r, days) {
       read = position(b?.vault_path)
     const weekday = labels[new Date(day + 'T12:00:00').getDay()]
     const percent = !read ? 0 : read.progress >= 0.995 ? 100 : Math.max(1, Math.round(read.progress * 100))
-    const status = !b ? '未归档' : b.unverified ? '缺少来源' : !read ? '未读' : progressLabel(read.progress)
+    const status = !b ? '无记录' : b.unverified ? '缺来源' : !read ? '未读' : progressLabel(read.progress)
     const tip = zhDate(day) + ' · ' + status
     const tag = b ? 'a' : 'span'
     const href = b ? `href="${pageLink(b.vault_path)}"` : ''
     return `<${tag} ${href} title="${h(tip)}" aria-label="${h(tip)}" class="${!b ? 'gap' : b.unverified ? 'needs-source' : percent === 100 ? 'was-read' : read ? 'in-progress' : 'available'}">
       ${week ? `<small>${weekday}</small>` : ''}<time datetime="${day}">${day.slice(-2)}</time>
-      ${week ? `<span>${!b ? '—' : b.unverified ? '待核' : percent === 100 ? icon('check', 14) : !read ? '未读' : percent + '%'}</span>` : ''}
+      ${week ? `<span>${!b ? '—' : b.unverified ? '缺源' : percent === 100 ? icon('check', 14) : !read ? '未读' : progressLabel(read.progress)}</span>` : ''}
     </${tag}>`
   })
   const totalRead = r.briefs.filter((b) => position(b.vault_path)?.progress >= 0.995).length
@@ -633,7 +641,7 @@ function issueCalendar(r, days) {
   return `<div class="issue-calendar ${week ? 'week' : 'month'}">${cells.join('')}</div>
     <nav class="period-nav" aria-label="切换日报时间段">
       ${r.since > '2000-01-01' ? range(dateOffset(-1, r.since), '前 ' + days + ' 天', 'left') : '<span></span>'}
-      <span>${S.desk.preferences.history ? '读完 ' + totalRead + ' 期' : '点日期打开日报'}</span>
+      <span>${S.desk.preferences.history ? '读完 ' + totalRead + ' 期' : '点日期阅读'}</span>
       ${r.end < S.home.today ? range(next < S.home.today ? next : S.home.today, next < S.home.today ? '后 ' + days + ' 天' : '回到今天', 'right') : '<span></span>'}
     </nav>`
 }
@@ -642,7 +650,7 @@ export async function review(params) {
   const r = await api('review', { days, end: params.end })
   const briefs = r.briefs.map((b) => S.cards.get(b.vault_path) || b)
   return `<div class="browse review">
-    <div class="page-heading"><h1>日报回看</h1>${go('#library?role=daily', '全部 ' + (S.home.counts.daily || 0) + ' 期')}</div>
+    ${up}<div class="page-heading"><h1>每日阅读</h1>${go('#library?role=daily', '全部 ' + (S.home.counts.daily || 0) + ' 期')}</div>
     <form class="filters spaced" data-view="review">
       ${tabs(
         'review',
@@ -659,16 +667,16 @@ export async function review(params) {
       <div class="period-copy">
         <span>${fmt(r.since)} — ${fmt(r.end)}</span>
         <strong>${r.issues}<span> / ${days} 期</span></strong>
-        <span>前 ${days} 天归档 ${r.previous_issues} 期</span>
-        ${briefs.length ? go(pageLink(briefs[0].vault_path), '阅读 ' + short(briefs[0].date) + ' 日报') : ''}
+        <span>上个周期 ${r.previous_issues} 期</span>
+        ${briefs.length ? go(pageLink(briefs[0].vault_path), '看最新一期（' + short(briefs[0].date) + '）') : ''}
       </div>
       <div>${issueCalendar(r, Number(days))}</div>
-      ${r.missing.length ? `<p class="hint">未归档 · ${r.missing.map(short).join('、')}</p>` : ''}
-      ${r.unverified.length ? `<p class="notice">以下日期缺少来源，不计入主题统计 · ${r.unverified.map(fmt).join('、')}</p>` : ''}
+      ${r.missing.length ? `<p class="hint">缺期：${r.missing.map(short).join('、')}</p>` : ''}
+      ${r.unverified.length ? `<p class="notice">缺少来源（不计入统计）：${r.unverified.map(fmt).join('、')}</p>` : ''}
     </section>
     ${watchList(r)}
-    ${heading('反复出现的主题', S.desk.preferences.following?.length ? '' : followButton())}
-    <p class="hint">${h(r.scope)}</p>
+    ${heading('近期高频主题', S.desk.preferences.following?.length ? '' : followButton())}
+    <p class="hint">按日报正文里的关键词分组，同一主题每期只算一次。</p>
     <div class="themes">${
       r.themes
         .map(
@@ -689,7 +697,7 @@ export async function review(params) {
       </div>
     </details>`
         )
-        .join('') || empty('这个时间段还没有可核对的主题。')
+        .join('') || empty('这段时间没有整理出高频主题。')
     }</div>
-    <section>${heading('逐期阅读')}<div class="entries">${briefs.map((b) => entry(b)).join('') || empty('本期没有归档日报。')}</div></section></div>`
+    <section>${heading('按期看')}<div class="entries">${briefs.map((b) => entry(b)).join('') || empty('这段时间没有 每日阅读。')}</div></section></div>`
 }

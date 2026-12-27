@@ -48,7 +48,7 @@ def create(root, demo=False):
     note(
         "derived/second-brain-wake-up",
         "从这里开始",
-        "从「随手记」写下一个问题，笔记保存在 inbox/markdown。\n\n"
+        "点右上角「记一条」写下一个问题，笔记保存在 inbox/markdown。\n\n"
         "在 wiki/topics 新建 Markdown 可以加入知识库。阅读项目时可收藏原文或加入待办。",
         sources=["wiki/log.md"],
     )
@@ -178,6 +178,7 @@ def create(root, demo=False):
 def demo_focus(root, library):
     from briefing import edition_id, location, save
     from morning import Morning
+    import notes
     import workspace
 
     if not workspace.DEMO:
@@ -186,7 +187,8 @@ def demo_focus(root, library):
     if location(root, day).exists():
         return
     issue = Morning(library, root=root).edition(day)
-    tomorrow = (datetime.now(ZONE).date() + timedelta(days=1)).isoformat()
+    now = datetime.now(ZONE)
+    tomorrow = (now.date() + timedelta(days=1)).isoformat()
     save(
         root,
         issue,
@@ -195,30 +197,52 @@ def demo_focus(root, library):
             "edition": edition_id(issue),
             "items": [
                 {
+                    "id": "new",
                     "kind": "do",
                     "title": "给图书馆回信，确认南门小厅",
-                    "detail": "明天中午前确认十二个座位。领队也建议改在南门集合，回信时一起确认雨天等候的位置。",
+                    "detail": "要十二个座位，顺便确认雨天能不能在南门等",
                     "refs": {"mail": "保留十二个座位", "groups": "建议改到图书馆南门"},
                     "until": tomorrow + " 12:00",
                 },
                 {
+                    "id": "new",
                     "kind": "check",
-                    "title": "确认备用录音机由谁带",
-                    "detail": "自然社有人愿意带一台。出发前确定交接人，避免重复借用。",
+                    "title": "备用录音机还没定由谁带",
+                    "detail": "自然社有人愿意带一台，出发前定下交接人",
                     "refs": {"groups": "备用录音机"},
                 },
                 {
+                    "id": "new",
                     "kind": "optional",
                     "title": "给散步地图加一页听觉练习",
-                    "detail": "画三个同心圆，沿途用一分钟分别记录身边、街角和远处的声音。",
+                    "detail": "画三个同心圆，分别记身边、街角和远处的声音",
                     "refs": {"official": "画三个同心圆", "ai": "一分钟练习"},
                 },
                 {
+                    "id": "new",
                     "kind": "watch",
-                    "title": "本周可以先把时间留给试走",
-                    "detail": "课程日历显示未来三天暂无需提交的作业。三站路线已经试走过一次。",
-                    "refs": {"canvas": "暂无需要提交的作业", "week": "本周完成河岸试走"},
+                    "title": "未来三天没有要交的作业",
+                    "detail": "",
+                    "refs": {"canvas": "暂无需要提交的作业"},
                 },
             ],
         },
     )
+    # What the AIs keep between conversations, including one line that has since changed.
+    access = workspace.Reach(root)
+
+    def keep(text, quote, source, **extra):
+        notes.save(root, library, access, {
+            "day": day, "until": now.isoformat(timespec="seconds"), "drop": [],
+            "add": [{"subject": "河岸声音地图", "text": text, "refs": {source: quote}, **extra}],
+        }, now)
+
+    import local_answers
+
+    saved = {t["title"]: t["id"] for t in local_answers.conversations(access)["threads"]}
+    keep("第一次活动只走图书馆、石桥、芦苇湾三站", "保留图书馆、石桥和芦苇湾三站", saved["路线怎么缩短"])
+    keep("地图每一站留一块空白，给读者标注声音", "给每一站留一块空白", saved["怎样做纸质地图"])
+    keep("集合点还没定", "确认集合点", "groups")
+    old = next(r["id"] for r in notes.current(root) if r["text"] == "集合点还没定")
+    keep("集合点改到图书馆南门，雨天也能等", "领队建议改到图书馆南门，雨天也能等候", "groups", replaces=old,
+         remind={"on": tomorrow, "title": "印好 12 份空白地图再出发"})
