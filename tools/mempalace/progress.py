@@ -6,7 +6,6 @@ import argparse
 import datetime as dt
 import hashlib
 import json
-import posixpath
 import re
 import sys
 from contextlib import closing
@@ -18,7 +17,7 @@ import agenda
 import briefing
 import catalog
 import local_answers as local
-from desk import install_file, plain, safe_child
+from desk import Desk, install_file, plain, safe_child
 from morning import parse_day
 from workspace import Reach
 
@@ -287,16 +286,32 @@ def newer(root, library):
     return result
 
 
+def _finished(root, library):
+    """Whether the reader has ticked off a next step, by project, the day it was written and its
+    words. The same rule as projectStep in the page."""
+    tasks = [n for n in Desk(library, root).snapshot()["notes"] if n["kind"] == "待办" and n["done"]]
+
+    def covered(page, written, step):
+        return any(
+            n["project"] == page["project"] and n["source"] == page["vault_path"]
+            and (written < n["created"][:10] or (written == n["created"][:10] and n["text"].strip() == step.strip()))
+            for n in tasks
+        )
+
+    return covered
+
+
 def brief(root, library, home):
     """Each project in two sentences. Fast enough to run at the start of every session."""
     latest, folders = _latest(root), _projects(root, library, home)
-    result = []
+    result, finished = [], _finished(root, library)
     for key, page in _pages(library).items():
         base, row = _summary(page), _standing(root, page, latest.get(key))
+        written, step = (row["day"], row["next"]) if row else (str(base["updated"])[:10], base["next_step"])
         entry = {
             "project": key, "title": page["title"], "page": page["vault_path"],
             "progress": briefing.hide_codes(row["progress"] if row else base["summary"]),
-            "next": briefing.hide_codes(row["next"] if row else base["next_step"]),
+            "next": "" if finished(page, written, step) else briefing.hide_codes(step),
             "day": row["day"] if row else str(base["updated"])[:10],
         }
         if key in folders and folders[key][1]:
@@ -313,7 +328,7 @@ def current(root, library, home):
     latest = _latest(root)
     catalogue, _ = local._catalogue(home)
     running = local.running(home, with_time=True)
-    result = []
+    result, finished = [], _finished(root, library)
     for key, (page, folders) in projects.items():
         active = [r for r in running if _matches(r, folders)]
         recent = max(
@@ -323,10 +338,11 @@ def current(root, library, home):
         live = active[0] if active else recent
         fallback = _summary(page)
         previous = _standing(root, page, latest.get(key)) or {}
+        written, step = previous.get("day", str(fallback["updated"])[:10]), previous.get("next", fallback["next_step"])
         result.append({
             "project": key, "title": page["title"], "page": page["vault_path"],
             "progress": previous.get("progress", fallback["summary"]),
-            "next": previous.get("next", fallback["next_step"]),
+            "next": "" if finished(page, written, step) else step,
             "outdated": bool(previous.get("outdated")) and not previous.get("adopted"),
             "day": previous.get("day", fallback["updated"]),
             "refs": [
@@ -353,16 +369,10 @@ def _rewrite(raw, project, day, following, line):
         raise ValueError("项目页页头无法解析，请检查原文。") from None
     # The index may be older than the file. Apply its visibility rules to the current text.
     data = data if isinstance(data, dict) else {}
-    listed = lambda key: [str(v).strip() for v in (data.get(key) if isinstance(data.get(key), list) else [data.get(key)])]
-    places = [re.sub(r"^\[\[|\|.*$|\]\]$", "", v).replace("\\", "/") for k in ("sources", "raw_path", "raw") for v in listed(k)]
-    places = [posixpath.normpath(re.sub(r"^(?:\.{1,2}/)+", "", v)) for v in places]
     if (
         data.get("project") != project
         or data.get("entity_type") != "project"
-        or data.get("private") or data.get("visibility", "local") != "local"
-        or data.get("source_type") == "audio"
-        or {"diary", "daily-diary", "private"} & set(listed("tags"))
-        or any(catalog.is_private_path(v) for v in places)
+        or catalog.is_private_page(data)
     ):
         raise ValueError("项目页身份或可见性已变化，请刷新。")
     if str(data.get("updated"))[:10] > day:

@@ -20,6 +20,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import briefing
 import local_answers
+import navigation
 import notes
 import progress
 from desk import Desk
@@ -99,6 +100,17 @@ class ReaderTest(unittest.TestCase):
         self.brain("build")
         self.assertNotIn("隐藏观察", self.brain("search", "蓝靛候鸟"))
         self.assertIn("隐藏观察", self.brain("--private", "search", "蓝靛候鸟"))
+
+    def test_generated_lists_leave_private_pages_out(self):
+        self.seed()
+        page = self.root / "wiki/concepts/family.md"
+        for private in ("tags: [private]", "sources: [raw/audio/call.mp3]", "visibility: private"):
+            page.write_text(
+                f"---\ntitle: 家里的事\nentity_type: project\nproject: family\nnext_step: 周五复诊\n{private}\n---\n\n# 家里的事\n",
+                encoding="utf8",
+            )
+            navigation.update(self.root, quiet=True)
+            self.assertNotIn("周五复诊", (self.root / "wiki/projects/README.md").read_text(encoding="utf8"))
 
     def test_reports_and_revisions(self):
         self.seed()

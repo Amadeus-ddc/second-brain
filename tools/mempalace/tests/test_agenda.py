@@ -418,6 +418,16 @@ class Agenda(unittest.TestCase):
         self.save(row)
         self.assertRegex(self.focus()["items"][0]["id"], "^[a-f0-9]{12}$")
 
+    def test_a_choice_made_before_the_reports_arrive_can_be_taken_back(self):
+        uid = self.create(kind="do", until=agenda.shift(DAY, 1) + " 20:00")
+        self.save(new("湖边新开了步道", kind="watch"))
+        self.today, self.rows = agenda.shift(DAY, 1), []
+        for action, group in (("later", "later"), ("done", "handled")):
+            self.mark(uid, action)
+            focus = briefing.with_highlights(self.root, self, self.edition())["focus"]
+            self.assertEqual([v["id"] for v in focus[group]], [uid])
+            self.mark(uid, "undo")
+
     def test_put_off_is_not_done(self):
         uid = self.create()
         self.assertEqual(self.mark(uid, "later")["status"], "later")
@@ -432,6 +442,9 @@ class Agenda(unittest.TestCase):
         self.rows = []
         self.assertTrue(next(v for v in self.focus()["carry"] if v["id"] == uid)["recheck"])
         self.rows = [REPORT.copy()]
+        self.save(new(id=uid, refs={}))
+        self.save()
+        self.assertTrue(self.focus()["items"][0]["recheck"])
         self.save(new(id=uid))
         self.assertFalse(self.focus()["items"][0]["recheck"])
 

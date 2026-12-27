@@ -279,6 +279,14 @@ class Kept(Vault):
         self.assertEqual(self.on_the_page(near), {"items": ["又提前到明天去"]})
         self.assertEqual(self.on_the_page(far), {})
 
+    def test_sorting_the_reports_shows_nothing_from_conversations(self):
+        self.save([self.note(remind={"on": DAY, "title": "带上湖边地图"}),
+                   self.note("书单今晚交", "读书会", refs={"groups": "今晚八点前把推荐的书发给管理员"}, remind={"on": DAY, "title": "今晚交书单"})])
+        issue = {"day": DAY, "today": DAY, "time": "12:00", "rows": []}
+        self.assertEqual([v["title"] for v in briefing.read(self.root, issue)["open"]], ["今晚交书单"])
+        agenda.mark(self.root, next(k for k, v in self.items().items() if "地图" in v["title"]), "mute", day=DAY, now=NOW)
+        self.assertNotIn("湖边地图", str(briefing.read(self.root, issue)))
+
     def test_a_moved_date_takes_its_reminder_along(self):
         first, second = agenda.shift(DAY, 1), agenda.shift(DAY, 3)
         self.save([self.note("周二交表", "表格", remind={"on": first, "title": "交表"})])

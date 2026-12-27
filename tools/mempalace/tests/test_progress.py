@@ -269,6 +269,15 @@ class Projects(Vault):
         self.assertTrue(local._title("帮我改一下请假条", None)[1])
         self.assertFalse(local._title("请假条修改", "帮我改一下")[1])
 
+    def test_a_step_the_reader_ticked_off_is_not_offered_again(self):
+        task = {"kind": "待办", "project": "book", "source": PAGE["vault_path"], "text": "核对书目",
+                "done": True, "created": "2026-12-19T09:00:00+08:00"}
+        for done in (True, False):
+            with patch.object(progress.Desk, "snapshot", return_value={"notes": [{**task, "done": done}]}):
+                expected = "" if done else "核对书目"
+                self.assertEqual(self.current()[0]["next"], expected)
+                self.assertEqual(progress.brief(self.root, self.library, self.reach)[0]["next"], expected)
+
     def test_citations_width_and_replacement(self):
         entry = self.entry()
         key = next(iter(entry["refs"]))

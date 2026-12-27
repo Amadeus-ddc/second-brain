@@ -270,6 +270,10 @@ def read(root, issue):
         _, records = _context(root, day, db)
     opened, closed = [], []
     for row in _visible(records, day):
+        # Whoever sorts the reports may not be meant to read conversations. What only came from
+        # one is looked after by `notes`. A repeat is still caught when it is saved.
+        if all(place["key"] == "chat" for place in row["origin"]):
+            continue
         if row["state"] == "open":
             opened.append({
                 **{k: row[k] for k in ("id", "kind", "title", "detail", "until", "first")},
@@ -427,7 +431,10 @@ def save(root, issue, payload):
         # The next days only have the store to go by. Keep there which reports have changed since.
         for uid, row in merged.items():
             cited = row.get("fingerprints", {})
-            agenda.mark_stale(db, uid, day, any(current.get(k) != v for k, v in cited.items()))
+            changed = any(current.get(k) != v for k, v in cited.items())
+            # Carried on without a quote, it rests on the same old report as before.
+            unproven = not cited and records.get(uid, {}).get("stale", False)
+            agenda.mark_stale(db, uid, day, changed or unproven)
         doc = {
             "format": 2, "day": day, "edition": edition_id(issue), "revisions": current,
             "known": sorted(set(previous.get("known", previous["revisions"])) | set(current)),
@@ -591,7 +598,11 @@ def with_highlights(root, feed, issue):
     focus = highlights(root, issue)
     # Before the first report arrives yesterday is worth another look, unless something is due
     # today, or was put off until today.
-    due = focus["items"] or any(
+    # So does a decision made today, which has to stay in sight to be taken back.
+    decided = focus["handled"] or any(
+        item["again"] == agenda.shift(issue["day"], 1) for item in focus["later"]
+    )
+    due = decided or focus["items"] or any(
         item["back"] or item["until"][:10] == issue["day"] for item in focus["carry"]
     )
     if issue["day"] == issue["today"] and not revisions(issue) and not due:

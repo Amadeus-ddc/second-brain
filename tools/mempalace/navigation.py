@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
+import catalog
 import yaml
 
 from workspace import ROOT
@@ -103,12 +104,12 @@ def changes(root=ROOT):
     projects = [
         link + " — " + str(fm.get("next_step") or fm.get("summary") or "打开项目。")
         for _, fm, link in notes(wiki, "concepts")
-        if fm.get("entity_type") == "project" and fm.get("visibility") != "private"
+        if fm.get("entity_type") == "project" and not catalog.is_private_page(fm)
     ]
     decisions = [
         link + " — " + str(fm.get("summary") or "")
         for _, fm, link in notes(wiki, "decisions")
-        if fm.get("visibility") != "private"
+        if not catalog.is_private_page(fm)
     ]
     slots = {
         "index.md": {
