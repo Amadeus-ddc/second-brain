@@ -11,6 +11,7 @@ import tempfile
 import threading
 import unittest
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,11 +20,15 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import briefing
 import local_answers
+import notes
+import progress
 from desk import Desk
+from inbox_tools import InboxTools
 from local_server import LocalServer
 from morning import Morning
 from reader import Library
 from starter import create
+from workspace import Reach
 
 
 class ReaderTest(unittest.TestCase):
@@ -101,6 +106,7 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(len([r for r in result["reports"] if r.get("body")]), 6)
         result["items"] = [
             {
+                "id": "new",
                 "kind": "check",
                 "title": "核实集合地点",
                 "detail": "向领队确认。",
@@ -113,7 +119,9 @@ class ReaderTest(unittest.TestCase):
             "集合地点已变更。", encoding="utf8"
         )
         issue = Morning(self.lib).edition()
-        self.assertNotIn("核实集合地点", str(briefing.highlights(self.root, issue)))
+        # It stays on the page, saying that its source has changed since.
+        item, = briefing.highlights(self.root, issue)["items"]
+        self.assertTrue(item["recheck"])
         with self.assertRaises(ValueError):
             briefing.save(self.root, issue, result)
         self.assertFalse(json.loads(self.brain("briefing", "status"))["current"])
@@ -128,13 +136,23 @@ class ReaderTest(unittest.TestCase):
         ):
             feed = Morning(self.lib, home=missing)
             feed.edition()
-            dialogs = local_answers.conversations(missing, root=self.root)
+            dialogs = local_answers.conversations(Reach(self.root, missing))
             self.assertEqual(dialogs["unavailable"], [])
+            # Neither does anything built on top of the conversations, whatever is asked of it.
+            access, now = Reach(self.root, missing), datetime.now(local_answers.LOCAL)
+            (self.root / ".second-brain").mkdir(exist_ok=True)
+            (self.root / ".second-brain/projects.json").write_text('{"field-notes": ["~/"]}')
+            self.assertEqual({c["via"] for c in notes.read(self.root, self.lib, access, now)["conversations"]}, {"Markdown"})
+            progress.read(self.root, self.lib, access, now)
+            self.assertEqual(local_answers.running(access), [])
+            tools = InboxTools(self.root, self.lib, access)
+            self.assertIn("芦苇湾", str(tools.search("芦苇湾")["conversations"]))
+            tools.wake_up(), tools.projects(), tools.opening()
             self.assertEqual(len(dialogs["threads"]), 2)
             self.assertNotIn("芦苇湾", str(dialogs))
             thread = next(t for t in dialogs["threads"] if t["source"] == "claude")
             self.assertIn(
-                "芦苇湾", str(local_answers.conversations(missing, thread["id"], root=self.root))
+                "芦苇湾", str(local_answers.conversations(Reach(self.root, missing), thread["id"]))
             )
         external = self.root.parent / "external"
         external.mkdir()

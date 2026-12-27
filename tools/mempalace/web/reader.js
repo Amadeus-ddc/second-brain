@@ -24,6 +24,8 @@ import {
   progressLabel,
   toast,
   problem,
+  personal,
+  projectArt,
   isWeb,
   composer,
   panel,
@@ -54,7 +56,7 @@ function origin(item, index) {
   const daily = item.title?.match(/^AI HOT\s*(?:每日)?(?:日报|早报)[｜\s·-]*(\d{4}-\d{2}-\d{2})$/i)
   if (daily && item.vault_path)
     return `<button type="button" data-act="preview" data-page="${h(item.vault_path)}" title="${h(item.title)}">
-    <time datetime="${daily[1]}">${fmt(daily[1])}</time><span>日报</span>${icon('side', 15)}</button>`
+    <time datetime="${daily[1]}">${fmt(daily[1])}</time><span>每日阅读</span>${icon('side', 15)}</button>`
   if (item.vault_path)
     return `<button type="button" data-act="preview" data-page="${h(item.vault_path)}">
     <small>${String(index + 1).padStart(2, '0')}</small><span>${h(item.title)}</span>${icon('side', 15)}</button>`
@@ -70,7 +72,7 @@ function origin(item, index) {
     }
   } else if (/^(raw|inbox|tools|docs)\//.test(ref) && !ref.includes('..') && !ref.startsWith('raw/audio/')) {
     url = obsidian(ref)
-    if (/^raw\/web\/daily-brief-[0-9-]+-aihot-daily\.md$/.test(ref)) label = '原始网页归档'
+    if (/^raw\/web\/daily-brief-[0-9-]+-aihot-daily\.md$/.test(ref)) label = '原始网页'
   }
   return url
     ? `<a href="${h(url)}" title="${h(ref)}" target="_blank" rel="noreferrer noopener"><small>${String(index + 1).padStart(2, '0')}</small><span>${h(label)}</span>${icon('external', 15)}</a>`
@@ -85,7 +87,7 @@ function margins(data) {
   return `<div class="margin-inner">
     ${
       notes.length
-        ? `<section class="margin-notes">${heading('我的手记', go(route('notes', { source: data.vault_path }), '全部'), notes.length)}
+        ? `<section class="margin-notes">${heading('相关手记', go(route('notes', { source: data.vault_path }), '全部'), notes.length)}
       ${notes
         .slice(0, 3)
         .map(
@@ -103,7 +105,7 @@ function margins(data) {
       ${sources.map(origin).join('')}</section>`
         : ''
     }
-    ${data.role === 'project' && !sources.length ? '<p class="hint">当前入口没有可直接打开的来源页。涉及录音的依据保留在私人入口。</p>' : ''}
+    ${data.role === 'project' && !sources.length ? '<p class="hint">暂无可打开的来源页，录音资料仅在私人窗口可见。</p>' : ''}
     ${
       related.length
         ? `<section class="related">
@@ -114,8 +116,8 @@ function margins(data) {
     </section>`
         : ''
     }
-    ${recorded && !S.desk.readOnly ? `<button class="text-btn" data-act="compose">${icon('capture', 16)} 给这篇写手记</button>` : ''}
-    <a class="go quiet" href="${obsidian(data.vault_path)}">在 Obsidian 中打开 ${icon('external', 14)}</a>
+    ${recorded && !S.desk.readOnly ? `<button class="text-btn" data-act="compose">${icon('capture', 16)} 记一条手记</button>` : ''}
+    <a class="go quiet" href="${obsidian(data.vault_path)}">在 Obsidian 打开 ${icon('external', 14)}</a>
   </div>`
 }
 function toolbar(data) {
@@ -124,14 +126,14 @@ function toolbar(data) {
     ready = S.cards.has(path)
   const info = (data.sources?.length || 0) + (data.related?.length || 0)
   return `<div class="read-bar">
-    <button class="text-btn" data-act="back" aria-label="${S.back ? '返回' : '书桌'}">${icon('back', 17)}<span>${S.back ? '返回' : '书桌'}</span></button>
+    <button class="text-btn" data-act="back" aria-label="${S.back ? '返回' : personal ? '今天' : '书桌'}">${icon('back', 17)}<span>${S.back ? '返回' : personal ? '今天' : '书桌'}</span></button>
     <div class="actions">
       ${action('toc', '目录', 'list', 'toc-shortcut', 19)}
-      ${action('sources', '出处和关联笔记', 'side', 'source-shortcut', 19, `data-count="${info}"`)}
-      ${action('find', '在文中查找', 'search', 'find-trigger', 18)}
+      ${action('sources', '出处与关联', 'side', 'source-shortcut', 19, `data-count="${info}"`)}
+      ${action('find', '页内查找', 'search', 'find-trigger', 18)}
       ${saveButton(path)}
-      ${ready && !S.desk.readOnly ? action('reminder', mark?.due ? '重读日 ' + fmt(mark.due) : '安排重读', 'reread', mark?.due ? 'inked' : '', 19, `data-page="${h(path)}"`) : ''}
-      <button class="icon-btn typography" title="字体和字号" aria-label="字体和字号" data-act="preferences">Aa</button>
+      ${ready && !S.desk.readOnly ? action('reminder', mark?.due ? '已约重读 ' + fmt(mark.due) : '安排重读', 'reread', mark?.due ? 'inked' : '', 19, `data-page="${h(path)}"`) : ''}
+      <button class="icon-btn typography" title="外观与字体" aria-label="外观与字体" data-act="preferences">Aa</button>
       ${action('focus', S.focus ? '退出专注' : '专注阅读', S.focus ? 'exit' : 'focus', '', 18)}
     </div>
   </div>`
@@ -144,13 +146,13 @@ function projectPanel(item) {
     <div><span>${active ? '正在做' : state}</span>
     <p>${h(text)}</p>
     <div class="actions">
-      ${active ? go(route('notes', { id: active.id }), '查看待办') : S.desk.readOnly ? '' : `<button class="text-btn" data-act="make-task" data-page="${h(item.vault_path)}" ${completed ? 'data-next' : ''}>${icon('task', 16)}${completed ? '写下一步' : '加入待办'}</button>`}
+      ${active ? go(route('notes', { id: active.id }), '看待办') : S.desk.readOnly ? '' : `<button class="text-btn" data-act="make-task" data-page="${h(item.vault_path)}" ${completed ? 'data-next' : ''}>${icon('task', 16)}${completed ? '记下一步' : '加待办'}</button>`}
       <button class="text-btn" data-act="brief">${icon('source', 15)}项目简报</button>
     </div>
     </div></section>`
 }
 function artwork(id) {
-  if (!['second-brain', 'field-notes', 'board-games'].includes(id)) return ''
+  if (projectArt(id) !== id) return ''
   return `<svg class="art" width="73" height="59" viewBox="0 0 100 80" aria-hidden="true"><use href="/art.svg#${id}"/></svg>`
 }
 export function articleMeta(data) {
@@ -160,8 +162,8 @@ export function articleMeta(data) {
   </div>`
 }
 export function warnings(data) {
-  return `${data.unverified ? '<p class="notice">这期历史日报没有登记可回查来源，所述内容仍需核实。</p>' : ''}
-    ${data.status === 'superseded' ? `<div class="notice">该页已有新版。${data.superseded_by.map((p) => go(pageLink(p), p)).join('')}</div>` : ''}`
+  return `${data.unverified ? '<p class="notice">这期 每日阅读缺少原始链接，内容仅供参考。</p>' : ''}
+    ${data.status === 'superseded' ? `<div class="notice">这篇已有新版：${data.superseded_by.map((p) => go(pageLink(p), p)).join('')}</div>` : ''}`
 }
 function isDue(path) {
   const due = saved(path)?.due
@@ -171,8 +173,8 @@ function endMark(path) {
   const writable = S.cards.has(path) && !S.desk.readOnly
   const due = saved(path)?.due
   return `${writable && (S.desk.preferences.history || isDue(path)) ? `<button class="text-btn" data-act="finish">${icon('check', 17)}<span></span></button>` : ''}
-    ${writable && due ? `<button class="text-btn" data-act="reminder" data-page="${h(path)}">重读于 ${fmt(due)}</button>` : ''}
-    <button class="text-btn" data-act="jump" data-at="top">回到开头 ${icon('up', 15)}</button>`
+    ${writable && due ? `<button class="text-btn" data-act="reminder" data-page="${h(path)}">重读 · ${fmt(due)}</button>` : ''}
+    <button class="text-btn" data-act="jump" data-at="top">回顶部 ${icon('up', 15)}</button>`
 }
 export async function render(params, epoch) {
   const data = await api('read', { page: params.p })
@@ -188,7 +190,7 @@ export async function render(params, epoch) {
         <div class="title-block">${articleMeta(data)}<h1>${h(data.title)}</h1>${warnings(data)}<div id="plan">${projectPanel(data)}</div></div>
         <div class="prose" data-source="${h(path)}" id="body-copy">${markdown(data.body, path, data.title)}</div>
         <div class="end-mark">${endMark(path)}</div>
-        ${events.length ? `<section class="history-block">${heading('项目时间线', go(route('timeline', { project: data.project }), '按日期回看'))}${eventList(events, true)}</section>` : ''}
+        ${events.length ? `<section class="history-block">${heading('项目时间线', go(route('timeline', { project: data.project }), '看全部'))}${eventList(events, true)}</section>` : ''}
         <section id="my-notes">${inlineNotes(data)}</section>
       </article>
       <aside class="margins" id="margins">${margins(data)}</aside>
@@ -319,7 +321,7 @@ export function returnToQuote(id) {
   if (!range) {
     const block = ref?.anchor && findBlock(ref.anchor)
     jump(block ? ref.anchor : 'top')
-    toast(block ? '已回到原段。没有找到唯一匹配的原句。' : '无法唯一定位这段摘录，请对照原文。')
+    toast(block ? '已跳到原段，原句可能已修改。' : '原文已变动，找不到对应句子。')
     return
   }
   finished = false
@@ -496,7 +498,7 @@ function setFocus(value) {
   $('.read-bar').outerHTML = toolbar(S.article)
   adjust(old)
   paint()
-  if (value) toast('已进入专注阅读，按 Esc 退出')
+  if (value) toast('专注阅读中，按 Esc 退出')
 }
 export function escape() {
   if (selection) {
@@ -524,10 +526,10 @@ export function handle(btn) {
     navigator.clipboard
       .writeText(txt)
       .then(() => {
-        toast('已复制摘录和出处')
+        toast('已复制')
         getSelection()?.removeAllRanges()
       })
-      .catch(() => problem(Error('当前窗口无法访问剪贴板，请用 ⌘C 复制。')))
+      .catch(() => problem(Error('无法写入剪贴板，请按 ⌘C 复制。')))
     return true
   }
   if (!content && !(act.startsWith('find') && canFind())) return false
@@ -565,7 +567,7 @@ export function handle(btn) {
         }
         if (result.reviewed) refresh()
         if (result.stored || result.reviewed)
-          toast(result.reviewed ? '本次重读已完成，仍在收藏中' : '已读完这篇笔记', '#home', '回到书桌')
+          toast(result.reviewed ? '已完成重读' : '已标为读完', ...(personal ? ['#inbox', '回到今天'] : ['#home', '回到书桌']))
       })
       break
     }
@@ -746,8 +748,8 @@ export function find(value = '', quiet = false) {
     pop = document.createElement('div')
     pop.id = 'inside-search'
     pop.setAttribute('role', 'search')
-    pop.innerHTML = `<input aria-label="查找文中内容" maxlength="400" placeholder="在文中查找">
-      <output id="find-count">0 / 0</output>${action('find-last', '上一个', 'up', '', 16)}${action('find-next', '下一个', 'down', '', 16)}${action('find-stop', '关闭文内查找', 'close', '', 16)}`
+    pop.innerHTML = `<input aria-label="页内查找" maxlength="400" placeholder="页内查找…">
+      <output id="find-count">0 / 0</output>${action('find-last', '上一个', 'up', '', 16)}${action('find-next', '下一个', 'down', '', 16)}${action('find-stop', '关闭查找', 'close', '', 16)}`
     tools.append(pop)
     pop.oninput = (e) => {
       if (!e.isComposing) matchText(e.target.value)

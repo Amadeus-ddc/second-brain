@@ -16,11 +16,14 @@ flowchart TD
     H --> I["按生成日组合六个栏目"]
     R["选定的微信晨报目录或 Codex 定时任务"] -->|sources link| I
     G --> I
-    I -->|本机摘录| L["今日汇总"]
+    I -->|本机摘录| L["今天"]
     I --> J["使用者选择的 AI"]
     J --> K["校验引用与来源版本"]
     K --> L
-    M["手动导出的答复或可选对话适配器"] --> N["对话结论 · 点开后才读正文"]
+    M["手动导出的答复或可选对话适配器"] --> N["以前的结论"]
+    N --> J
+    K --> T["记着的事、项目进展"]
+    T --> F
     F --> O["本机阅读状态和手记"]
 ```
 
@@ -38,15 +41,15 @@ vault/
 │   ├── derived/           日报、复盘
 │   └── diary/             私人日记
 ├── reports/               外部报告
-├── answers/               按需查看的对话结论
+├── answers/               手动放入的对话结论
 ├── sources.json           可选，本机接入设置
-├── .second-brain/         阅读进度、收藏、偏好、要点和修改前的版本
+├── .second-brain/         阅读进度、收藏、偏好、要点、待办处理记录、记着的事和修改前的版本
 └── tmp/mempalace-export/  可重建的索引，包含正文
 ```
 
 `./brain init` 创建目录和起始页。直接编辑 Markdown 后，`./brain sync` 更新目录并按需重新编译，`./brain check` 检查来源、目录、时间线和索引。编辑项目时保留 Markdown 中的导航标记。
 
-直接放进 `raw/` 的文件不会自动编入知识库。[单篇导入](sources.md#导入已有笔记)会保留一份原件并生成默认私密的来源页。放进 `reports/` 的摘要用于汇总，`answers/` 中的结论仅在对话入口按需读取。两者都不会自动进入知识库全文检索。
+直接放进 `raw/` 的文件不会自动编入知识库。[单篇导入](sources.md#导入已有笔记)会保留一份原件并生成默认私密的来源页。放进 `reports/` 的摘要用于汇总，`answers/` 中的结论在「对话 → 以前的结论」查看。两者都不会进入知识库全文检索。带 `--inbox` 的书桌和 MCP 会另外搜索它们。
 
 ## 写一篇笔记
 
@@ -113,7 +116,9 @@ milestones:
 | 编译和校验 | [index-vault.py](../tools/mempalace/index-vault.py)、[verify.py](../tools/mempalace/verify.py) |
 | 搜索和事件 | [catalog.py](../tools/mempalace/catalog.py)、[reader.py](../tools/mempalace/reader.py) |
 | 日期归并与首页要点 | [morning.py](../tools/mempalace/morning.py)、[briefing.py](../tools/mempalace/briefing.py) |
-| 按需读取对话 | [local_answers.py](../tools/mempalace/local_answers.py) |
+| 读取对话的最终答复 | [local_answers.py](../tools/mempalace/local_answers.py)，许可由 [workspace.py](../tools/mempalace/workspace.py) 的 `Reach` 判断 |
+| 待办、记着的事与项目进展 | [agenda.py](../tools/mempalace/agenda.py)、[notes.py](../tools/mempalace/notes.py)、[progress.py](../tools/mempalace/progress.py) |
+| 给 AI 的查询工具 | [inbox_tools.py](../tools/mempalace/inbox_tools.py)、[query-adapter.py](../tools/mempalace/query-adapter.py) |
 | 手记与版本冲突 | [desk.py](../tools/mempalace/desk.py) |
 | 本机 HTTP、前端和启动器 | [local_server.py](../tools/mempalace/local_server.py)、[web](../tools/mempalace/web/)、[macos](../tools/mempalace/macos/) |
 
@@ -134,7 +139,7 @@ milestones:
 }
 ```
 
-MCP 提供知识库查询，默认不会提供日记、外部汇总或普通对话正文。接入后，客户端可以读取常规库的可见资料，请只交给可信客户端。
+这样接只提供知识库查询，不提供日记、外部汇总、记着的事或对话正文。在 `args` 末尾加上 `"--inbox"` 会一并开放后面几项（日记除外），见[共用记忆](memory.md)。客户端能读取可见的资料，请只交给可信客户端。
 
 ## 数据边界
 

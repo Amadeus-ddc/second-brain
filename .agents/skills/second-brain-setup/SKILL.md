@@ -18,7 +18,8 @@ description: 带用户首次配置这个 Second Brain 项目，或追加和排�
 > 3. 邮箱待办、课程截止时间或已有的周报
 > 4. 我在其他 AI 对话里得到的结论
 > 5. 我已经在用的笔记或知识库
-> 6. 只用虚构内容试一遍
+> 6. 让 Claude、Codex 等几家 AI 都能查到上面这些，记住我定下的事
+> 7. 只用虚构内容试一遍
 >
 > 如果你已经有在跑的日报或想保留的对话，告诉我它在哪个应用里就好。
 
@@ -55,7 +56,7 @@ description: 带用户首次配置这个 Second Brain 项目，或追加和排�
 
 问「只留选中的几段结论，还是希望以后也能浏览某个应用的本机对话？」只选几段时，优先使用用户提供或授权打开的那条对话。提取最终答复，保留必要日期和上下文，按一份结论一个 UTF-8 Markdown 文件保存。运行 `python3 start.py sources add other "选课结论.md"`。来自 Codex 或 Claude 时把 `other` 换成 `codex` 或 `claude`。不要把完整聊天导出、工具日志或内部过程放进来。
 
-只有用户明确想浏览整个应用的可用本机对话，才运行 `python3 start.py sources link codex`、`link claude` 或 `link t3` 中所选的一项。范围可能跨项目。用 `python3 start.py sources status --dialogs` 核对数量和不可用的来源，在「对话结论」打开用户选的那条。普通对话不会自动进入今日要点。希望作为某天的日报时，走上一分支。
+只有用户明确想浏览整个应用的可用本机对话，才运行 `python3 start.py sources link codex`、`link claude` 或 `link t3` 中所选的一项。范围可能跨项目。用 `python3 start.py sources status --dialogs` 核对数量和不可用的来源，在「对话 → 以前的结论」打开用户选的那条。先告诉用户：接入后，整理「记着的事」会读这些答复，带 `--inbox` 的 MCP 客户端也能查到。希望作为某天的日报时，走上一分支。
 
 ### 已有笔记或知识库
 
@@ -64,6 +65,10 @@ description: 带用户首次配置这个 Second Brain 项目，或追加和排�
 1. `python3 start.py sources add note "读书笔记.md"` 默认私密。明确选普通库时才在命令末尾加 `--visibility local`。
 2. 运行 `python3 start.py sync` 和 `python3 start.py check`，核对 `ok`、原件映射和断链。用 `python3 start.py --private search "无敏感信息的关键词"` 或普通库的 `python3 start.py search "关键词"` 找到对应来源页。避免把结果全文贴进聊天。
 3. 这是快照。先让用户看样本，再按已选范围逐篇导入。不要递归扫描整台电脑、复制附件和隐藏目录、改写原库或声称双向同步。查看[笔记边界](../../../docs/sources.md#导入已有笔记)。
+
+### 几家 AI 共用记忆
+
+先说清边界：带 `--inbox` 的 MCP 会把每日汇总、记着的事和已接入对话的最终答复交给所连的 AI，日记和私密页面除外。用户同意后按[共用记忆](../../../docs/memory.md#接上-ai)在他选的客户端里登记，改动前保留原配置。登记后新开一个对话，问一件资料库里确实有的事，确认它调用了工具且答得对。只想开放笔记时去掉 `--inbox`。修改 AI 的全局规则前先给用户看要加的那一句。
 
 ## 核对并交付
 

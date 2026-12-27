@@ -5,19 +5,22 @@ import WebKit
 final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate,
   WKScriptMessageHandler
 {
-  private var window: NSWindow!
-  private var web: WKWebView!
-  private var service: Process?
+  // Visible to tests/Drive.swift, which exercises the real window.
+  var window: NSWindow!
+  var web: WKWebView!
+  var service: Process?
   private var address: URL?
   private var message = NSTextField(wrappingLabelWithString: "正在打开本机书桌…")
   private var spinner = NSProgressIndicator()
   private var retry = NSButton()
   private var loading = NSStackView()
-  private var ready = false
+  var ready = false
   private var closing = false
   private var awaitingQuit = false
   private var quitCheck = 0
   private var pending: String?
+  var talk: Talk!
+  private var poll: Timer?
   private let root = Bundle.main.bundleURL.deletingLastPathComponent()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -74,9 +77,56 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         loading.widthAnchor.constraint(lessThanOrEqualToConstant: 410),
       ])
     }
+    if let host = window.contentView {
+      talk = Talk(
+        host: host,
+        failed: { [weak self] reason in self?.tell("desk-talk", reason) },
+        shown: { [weak self] in self?.window.invalidateCursorRects(for: host) })
+      let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+      talk.appearance(dark: dark, background: window.backgroundColor)
+    }
     window.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
+    #if !DESK_TEST
+      NSApp.activate(ignoringOtherApps: true)
+    #endif
     start()
+    // The page stops asking while the window is hidden. The Dock still needs the number.
+    poll = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+      self?.countOpen()
+    }
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(countOpen), name: NSWorkspace.didWakeNotification, object: nil)
+  }
+
+  private func badge(_ count: Int) {
+    NSApp.dockTile.badgeLabel = count > 0 ? String(min(count, 99)) : nil
+  }
+
+  /// Same keys as the page. Only the number comes back, never the text.
+  @objc private func countOpen() {
+    guard ready, let base = address, let key = base.fragment?.dropFirst(5) else { return }
+    let root = URL(string: "/", relativeTo: base)!
+    URLSession.shared.dataTask(with: root) { [weak self] data, _, _ in
+      let page = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+      guard let mark = page.range(of: "name=\"library-key\" content=\"") else { return }
+      let token = String(page[mark.upperBound...].prefix(while: { $0 != "\"" }))
+      var request = URLRequest(url: URL(string: "/api/personal/badge", relativeTo: base)!)
+      request.setValue(token, forHTTPHeaderField: "X-Library-Key")
+      request.setValue(String(key), forHTTPHeaderField: "X-Inbox-Key")
+      URLSession.shared.dataTask(with: request) { data, _, _ in
+        guard let data = data,
+          let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let count = info["open"] as? Int
+        else { return }
+        DispatchQueue.main.async { self?.badge(count) }
+      }.resume()
+    }.resume()
+  }
+
+  private func tell(_ event: String, _ text: String) {
+    web.callAsyncJavaScript(
+      "window.dispatchEvent(new CustomEvent(name,{detail: text}))",
+      arguments: ["name": event, "text": text], in: nil, in: .page, completionHandler: nil)
   }
 
   @objc private func start() {
@@ -158,6 +208,8 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
   private func failure(_ reason: String) {
     ready = false
+    // The conversation lies on top and would cover the message and the button.
+    talk?.hide()
     spinner.stopAnimation(nil)
     loading.isHidden = false
     web.isHidden = true
@@ -224,17 +276,32 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
       ? NSColor(srgbRed: 20 / 255, green: 29 / 255, blue: 27 / 255, alpha: 1)
       : NSColor(srgbRed: 250 / 255, green: 249 / 255, blue: 245 / 255, alpha: 1)
     web?.underPageBackgroundColor = window.backgroundColor
+    talk?.appearance(dark: dark, background: window.backgroundColor)
   }
 
   func userContentController(
     _ controller: WKUserContentController, didReceive event: WKScriptMessage
   ) {
-    guard event.frameInfo.isMainFrame, let url = event.frameInfo.request.url, local(url),
-      let text = event.body as? String
-    else { return }
+    guard event.frameInfo.isMainFrame, let url = event.frameInfo.request.url, local(url) else {
+      return
+    }
+    if let info = event.body as? [String: Any] {
+      if let count = info["badge"] as? Int { badge(count) }
+      let height = CGFloat((info["top"] as? Double) ?? 61)
+      switch info["talk"] as? String {
+      case "show": talk.show(below: height)
+      case "hide": if talk.visible { window.makeFirstResponder(web) }; talk.hide()
+      case "open": if let path = info["path"] as? String { talk.open(draft: path) }
+      case "retry": talk.retry()
+      default: break
+      }
+      return
+    }
+    guard let text = event.body as? String else { return }
     switch text {
     case "ready":
       ready = true
+      countOpen()
       if let shortcut = pending {
         pending = nil
         command(shortcut)
@@ -289,20 +356,20 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     app.addItem(withTitle: "隐藏第二大脑", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     app.addItem(
       withTitle: "退出第二大脑", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    let file = makeMenu("书桌", in: bar)
-    add(file, "随手记…", "compose", "n")
-    add(file, "搜索全部笔记…", "search", "k")
-    add(file, "重新读取笔记", "refresh", "r")
+    let file = makeMenu("前往", in: bar)
+    add(file, "记一条…", "compose", "n")
+    add(file, "搜索…", "search", "k")
+    add(file, "重新读取", "refresh", "r")
     file.addItem(.separator())
     for (i, pair) in [
-      ("书桌", "home"), ("知识库", "library"), ("时间线", "timeline"), ("日报", "review"), ("手记", "notes"),
-      ("收藏", "saved"),
+      ("今天", "home"), ("对话", "talk"), ("项目", "projects"), ("资料库", "library"),
+      ("AI 日报", "review"), ("手记", "notes"), ("收藏", "saved"),
     ].enumerated() {
       add(file, pair.0, pair.1, String(i + 1))
     }
     file.addItem(.separator())
     file.addItem(
-      withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+      withTitle: "收起窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     let edit = makeMenu("编辑", in: bar)
     for (title, name, key) in [
       ("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"), ("复制", "copy:", "c"),
@@ -327,9 +394,10 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
   func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
     let menu = NSMenu()
-    add(menu, "随手记…", "compose")
-    add(menu, "搜索笔记…", "search")
-    add(menu, "我的收藏", "saved")
+    add(menu, "今天", "home")
+    add(menu, "对话", "talk")
+    add(menu, "记一条…", "compose")
+    add(menu, "搜索…", "search")
     return menu
   }
 
@@ -342,9 +410,13 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
   }
 
-  private func command(_ name: String) {
+  func command(_ name: String) {
     if !ready {
       pending = name
+      return
+    }
+    if talk.visible && ["back", "forward", "refresh"].contains(name) {
+      if name == "back" { talk.back() } else if name == "forward" { talk.forward() } else { talk.reload() }
       return
     }
     if name == "back" {
@@ -361,10 +433,22 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
       arguments: ["command": name], in: nil, in: .page, completionHandler: nil)
   }
 
+  // Closing only puts the window away. The service, a conversation in progress and the number
+  // in the Dock all stay. ⌘Q still quits, and still asks about unsaved notes.
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     if closing { return true }
-    NSApp.terminate(nil)
+    guard ready, service?.isRunning == true else {
+      NSApp.terminate(nil)
+      return false
+    }
+    sender.orderOut(nil)
+    countOpen()
     return false
+  }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool) -> Bool {
+    if !visible { window.makeKeyAndOrderFront(nil) }
+    return true
   }
 
   private func completeQuit(_ yes: Bool) {
@@ -376,6 +460,8 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     if closing || !ready || service?.isRunning != true || web.isHidden { return .terminateNow }
+    // The question about unsaved notes needs a window to appear in.
+    if !window.isVisible { window.orderFront(nil) }
     if awaitingQuit { return .terminateLater }
     awaitingQuit = true
     quitCheck += 1
@@ -393,12 +479,22 @@ final class DeskApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
   func applicationWillTerminate(_ notification: Notification) {
     closing = true
+    poll?.invalidate()
+    NSApp.dockTile.badgeLabel = nil
     web.configuration.userContentController.removeScriptMessageHandler(forName: "desk")
+    talk.close()
     stop()
   }
 }
-let app = NSApplication.shared
-let delegate = DeskApp()
-app.setActivationPolicy(.regular)
-app.delegate = delegate
-app.run()
+#if !DESK_TEST
+@main
+enum Launch {
+  static let delegate = DeskApp()
+  static func main() {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.regular)
+    app.delegate = delegate
+    app.run()
+  }
+}
+#endif

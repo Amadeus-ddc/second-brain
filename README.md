@@ -1,18 +1,18 @@
 <div align="center">
   <img src="tools/mempalace/web/mark.svg" alt="" width="64">
   <h1>第二大脑 · Second Brain</h1>
-  <p>早晨看一页待办，过几周也能找回当初做决定的依据。</p>
+  <p>早晨看一页待办，换一家 AI 也不用从头交代。</p>
   <p><a href="#给-ai-助手的操作说明">交给 AI</a>　·　<a href="#三分钟试用">开始试用</a>　·　<a href="docs/architecture.md">架构与数据流</a>　·　<a href="docs/sources.md">接入自己的来源</a>　·　<a href="docs/briefing.md">自动整理要点</a></p>
 </div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/night.jpg">
-  <img src="docs/desk.jpg" alt="书桌里的河岸声音地图示例，展示项目、阅读和日报">
+  <img src="docs/desk.jpg" alt="「今天」页的虚构示例，左边是要处理的事，右边是项目和来源">
 </picture>
 
-一个以本地 Markdown 为基础的个人工作台。把散落在不同地方的日报、项目笔记和对话结论放在一起读。笔记可以直接用文本编辑器或 Obsidian 打开，索引由 SQLite 在本机生成。
+一个以本地 Markdown 为基础的个人工作台。把散落在不同地方的日报、项目笔记和对话结论放在一起读，再让几家 AI 共用同一份记忆。笔记可以直接用文本编辑器或 Obsidian 打开，索引由 SQLite 在本机生成。
 
-**Local-first personal knowledge desk.** Read a daily brief, trace decisions to their sources, and resume a project from dated notes. Try `python3 start.py demo` with Python 3.10+. The demo uses fictional data. No account or model key is required. The interface and guides are in Simplified Chinese.
+**Local-first personal knowledge desk.** Read a daily brief, trace decisions to their sources, and let Claude, Codex and other MCP clients share one memory of your work. Try `python3 start.py demo` with Python 3.10+. The demo uses fictional data. No account or model key is required. The interface and guides are in Simplified Chinese.
 
 ## 给 AI 助手的操作说明
 
@@ -59,20 +59,32 @@ AI 可先运行 `python3 start.py --demo check` 和 `python3 start.py --demo bri
 
 ### 先试这三件事
 
-1. 在「今日汇总」看第一条。图书馆的邮件和领队的群消息被整理成一次行动，点击底下两个来源可以分别核对。
-2. 打开「书桌」里的「河岸声音地图」。看为什么五站改成三站，再把下一步加入待办。
-3. 搜索「芦苇湾」，阅读原文并写一条随手记。切到「对话结论」，查看两份示例答复。
+1. 在「今天」看第一条。图书馆的邮件和领队的群消息合成了一件事，点后面的来源可以分别核对。办完点圆圈，也可以推到明天。
+2. 打开「项目」，展开「还记着 3 条」。集合点改过一次，新说法后面写着之前记的是什么，写错的可以点「不对」。
+3. 按 ⌘K（Windows 为 Ctrl+K）搜索「集合点」。记着的事排在最前，下面是提到它的汇总。
 
 演示库按日期生成在 `.demo/`，里面的文字和截图均为虚构示例。它与个人库分开，试用时不会扫描本机助手的聊天记录。
 
-![今日汇总，按优先级展示行动、核实事项和来源链接](docs/morning.jpg)
+![项目页，列出记着的事、出处和被取代的旧说法](docs/projects.jpg)
+
+## 让几家 AI 共用一份记忆
+
+| 层 | 放什么 | 怎么更新 |
+| --- | --- | --- |
+| 开场现状 | 手上几件事的进展、下一步和快到的日子 | AI 连上时现取 |
+| 记着的事 | 定下的决定、约好的日子，一句一条，附日期和原话出处 | 每天整理时由 AI 核对原话后写入 |
+| 整理好的页面 | `wiki/` 里互相链接的笔记 | 收进新资料时 |
+| 原始记录 | 原文、每日汇总、你接入的对话的最终答复 | 只存不改 |
+
+说法变了，旧的会标成作废并指向新的。记着的事带了日子，到时会出现在「今天」。接法和边界见[共用记忆](docs/memory.md)。分层参考了 Anthropic 的 [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory)，标明旧结论的做法参考了 [GBrain](https://github.com/garrytan/gbrain)。
 
 ## 换成自己的资料
 
 按 Ctrl+C 停掉演示，用 `python3 start.py open` 打开独立的个人库，Windows 用 `py -3 start.py open`。默认位置是 `vault/`。希望存到别处时，在首次运行个人库命令前把 `BRAIN_VAULT` 指向新的空目录，后续启动和定时任务使用同一路径。
 
-- 想快速记录，在右上角点「随手记」。草稿保存在个人库的 `inbox/markdown/`。
+- 想快速记录，在右上角点「记一条」。草稿保存在个人库的 `inbox/markdown/`。
 - 想长期检索，可以[导入已有笔记](docs/sources.md#导入已有笔记)，也可以[写一篇新笔记](docs/architecture.md#写一篇笔记)并运行 `./brain sync`。其他工具可通过[只读 MCP](docs/architecture.md#只读-mcp)查询普通库。
+- 想让 Claude、Codex 等查你的资料，按[共用记忆](docs/memory.md)接上只读 MCP。
 - 想每天看要点，先[接入报告](docs/sources.md)，再把[整理提示词](docs/briefing.md)交给自己的定时任务。**导入一期不会自动设置每日更新。**
 
 ## 常用命令
@@ -82,6 +94,7 @@ AI 可先运行 `python3 start.py --demo check` 和 `python3 start.py --demo bri
 ./brain --demo resume field-notes
 ./brain --demo timeline
 ./brain --demo briefing status
+./brain --demo notes status
 ./brain --demo check
 ```
 
@@ -89,7 +102,7 @@ AI 可先运行 `python3 start.py --demo check` 和 `python3 start.py --demo bri
 
 ## 隐私和备份
 
-- 默认不连外部应用。个人版启动后首页可直接显示私人材料，共享屏幕前可点「收起」。切换首页可以取消「启动时先看汇总」。
+- 默认不连外部应用。个人版启动后「今天」会直接显示私人材料，共享屏幕前先切到「资料库」。
 - 常规入口不展示私人日记。私人模式、报告入口、只读模式和它们的限制见[数据边界](docs/architecture.md#数据边界)。
 - `vault/`、`.demo/`、模型和本地状态均被 Git 忽略。**整个资料库按私人数据保管**，包括隐藏目录、临时索引和备份。请勿将使用后的项目目录整体打包发给别人。
 - 没有默认的云同步或加密存储。选择外部 AI 处理报告时，相关内容会交给该服务。

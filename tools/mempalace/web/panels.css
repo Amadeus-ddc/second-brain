@@ -710,3 +710,10 @@ dialog.outline {
     padding-inline: 19px;
   }
 }
+
+.hit-group {
+  font: 500 12px/1.5 var(--sans);
+  color: var(--quiet);
+  letter-spacing: 0.04em;
+  padding: 12px 12px 4px;
+}

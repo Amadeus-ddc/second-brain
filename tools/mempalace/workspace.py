@@ -49,3 +49,22 @@ def options(root):
         return data
     except (OSError, ValueError, TypeError, RuntimeError):
         raise ValueError("请核对个人库的 sources.json，配置格式见 docs/sources.md。") from None
+
+
+class Reach:
+    """What may be read on this computer: this vault, plus the applications its owner linked.
+
+    Works like the home folder in paths. Readers of an application's own records ask `allows`
+    first, so an unlinked one is never opened.
+    """
+
+    def __init__(self, root, home=None, config=None):
+        self.root = Path(root)
+        self.home = Path(home or Path.home())
+        self.options = options(self.root) if config is None else config
+
+    def __truediv__(self, name):
+        return self.home / name
+
+    def allows(self, reader):
+        return reader in self.options.get("dialogs", [])

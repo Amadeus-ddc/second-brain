@@ -10,16 +10,16 @@ from pathlib import Path
 import bulletins
 import catalog
 import local_answers as answers
-from workspace import options
+from workspace import Reach
 
 TASKS = {"mail", "canvas", "week"}
 SOURCES = {
-    "mail": ("邮箱日报", "邮件摘要", "09:00"),
-    "groups": ("微信群聊", "微信晨报", "08:30"),
-    "canvas": ("课程提醒", "课程日历", "08:00"),
+    "mail": ("邮件", "邮件摘要", "09:00"),
+    "groups": ("微信群", "微信晨报", "08:30"),
+    "canvas": ("课程", "课程日历", "08:00"),
     "official": ("公众号", "微信晨报", "08:30"),
     "ai": ("每日阅读", "每日阅读", "08:05"),
-    "week": ("每周回顾", "周报", "16:00"),
+    "week": ("周报", "周报", "16:00"),
 }
 SUBJECT = {
     "mail": r"邮箱日报|邮件日报|Outlook (?:摘要|日报)|邮[件箱]摘要|收到.{0,20}封|[昨今]天.{0,35}(?:邮件|来信)|昨日.{0,35}(?:邮件|来信)|封(?:外部)?(?:邮件|来信)",
@@ -27,9 +27,25 @@ SUBJECT = {
     "week": r"本周|一周|周报",
 }
 FAILED = re.compile(
-    r"(?:未能|无法|没能|未成功|没有成功|不能)(?:正常|完成|成功|完整|直接|重新)?(?:生成|连接|读取|访问|检查|查询|获取|打开|核验|核对|检查|加载|拉取)|(?:检查|读取|查询|生成|连接|授权|登录)失败|未能完成"
+    r"(?:未能|无法|没能|未成功|没有成功|不能)(?:可靠|正常|完成|成功|完整|直接|重新)*"
+    r"(?:生成|连接|读取|访问|检查|查询|获取|打开|核验|核对|核实|加载|拉取)"
+    r"|(?:检查|读取|查询|生成|连接|授权|登录)失败|未能完成"
+    r"|(?:检查|核对|核查|读取|查询|同步)(?:覆盖|范围|结果)?(?:仍|还|均|都|尚)?"
+    r"(?:不完整|不全|未完成|没完成|没有完成)"
 )
+# A course check may list real deadlines and still have missed whole calendars.
+PARTIAL = re.compile(r"覆盖(?:范围)?(?:仍|还)?(?:不完整|不全)")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+# A morning report can arrive on time while one of its own feeds has stopped. The report
+# may say so in a marker below its title, for example <!-- 来源 official 断更 2026-12-20 -->.
+MARKER = re.compile(r"<!--\s*来源\s+(groups|official)\s+断更\s+(\d{4}-\d{2}-\d{2})\s*-->")
+FEED = re.compile(r"公众号|订阅号")
+OTHER = re.compile(r"群|邮件|邮箱|课程|作业|Canvas|朋友圈|wx-cli")
+STOPPED = re.compile(
+    r"没(?:有)?(?:再)?(?:同步|拉取|更新|恢复|补上)|未(?:再)?(?:同步|更新|恢复)|不完整|没有?再?进来|断更|停(?:在|更|了)"
+)
+RESUMED = re.compile(r"(?:已经?|都)(?:恢复|补上|补齐|同步|更新)|(?<![没未有])恢复(?:正常|同步|更新)")
+SINCE = re.compile(r"(?:停在|从|自)\s*(?:20\d\d-)?(\d{1,2})-(\d{1,2})")
 
 
 def parse_day(text):
@@ -56,6 +72,43 @@ def split_wechat(text):
         header = ""
     intro = re.sub(r"^#\s*微信晨报\s*[·｜|]?\s*\d{4}-\d{2}-\d{2}", "", header).strip()
     return intro, {key: "\n\n".join(parts).strip() for key, parts in result.items()}
+
+
+def stopped(intro, day):
+    """Feeds a report says have stopped, with the last day of real updates, or "" if not stated."""
+    found = {key: parse_day(since).isoformat() for key, since in MARKER.findall(intro)}
+    if "official" in found:
+        return found
+    # One line often covers several feeds. Read it clause by clause and keep the subject, but
+    # never carry it into the next sentence.
+    current, halted, last = parse_day(day), False, ""
+    for sentence in re.split(r"[。！!\n]", intro):
+        official = False
+        for clause in re.split(r"[，,；;]|[：:](?!\d)", sentence):
+            feed, other = FEED.search(clause), OTHER.search(clause)
+            if feed and other:
+                continue  # "群里转发的公众号文章" is about neither feed.
+            if feed or other:
+                official = bool(feed)
+            if not official:
+                continue
+            if STOPPED.search(clause):
+                halted = True
+            elif RESUMED.search(clause):
+                halted, last = False, ""
+            for month, date in SINCE.findall(clause):
+                try:
+                    since = dt.date(current.year, int(month), int(date))
+                except ValueError:
+                    continue
+                if since > current:
+                    since = since.replace(year=since.year - 1)
+                # Different accounts stop on different days. The latest one is when it broke.
+                if since < current:
+                    last = max(last, since.isoformat())
+    if halted:
+        found["official"] = last
+    return found
 
 
 def report(key, text, task_id=""):
@@ -98,7 +151,7 @@ def mail_period(day, body):
 
 def _issue(key, day, body, *, stamp="", intro="", path=""):
     state = "ready"
-    if key in TASKS and FAILED.search(body[:132]):
+    if key in TASKS and (FAILED.search(body[:132]) or (key == "canvas" and PARTIAL.search(body))):
         state = "warning"
     result = {"day": day, "body": body, "stamp": stamp, "state": state, "intro": intro}
     if key == "mail":
@@ -136,23 +189,43 @@ def _wechat(folder, issues, errors):
             if not text.strip() or (title_day and title_day[0] != day):
                 raise ValueError
             intro, sections = split_wechat(text)
+            halted = stopped(intro, day)
             for key, body in sections.items():
                 if body:
-                    issues[key][day] = _issue(key, day, body, intro=intro)
+                    issues[key][day] = _issue(key, day, body, intro=MARKER.sub("", intro).strip())
                     issues[key][day]["via"] = "wechat_daily"
+                    if key in halted:
+                        issues[key][day].update(state="stale", since=halted[key])
                 else:
                     errors[key][day] = "晨报里没有找到这个栏目，请核对原稿。"
         except answers.ERRORS:
             for key in ("groups", "official"):
                 errors[key][day] = "这一期微信晨报暂不可读，请核对文件名、日期或正文。"
+    # A later report may only say "still not synced". Use the date any report of the same
+    # outage gave, and say nothing more precise than the reports did.
+    for archive in (issues["groups"], issues["official"]):
+        outage = []
+        for day in [*sorted(archive), ""]:
+            row = archive.get(day)
+            if row and row["state"] == "stale":
+                outage.append(day)
+                continue
+            known = min((archive[d]["since"] for d in outage if archive[d]["since"]), default="")
+            for d in outage:
+                since = known if known < d else ""
+                archive[d]["since"] = since
+                archive[d]["message"] = f"{since[5:7]}.{since[8:]} 后没更新" if since else "没更新"
+            outage = []
 
 
 class Morning:
     def __init__(self, library, home=None, root=None):
         self.library = library
-        self.home = home or Path.home()
-        self.root = Path(root or library.directory.parents[1])
-        self.options = options(self.root)
+        if not isinstance(home, Reach):
+            home = Reach(root or library.directory.parents[1], home)
+        self.home = home
+        self.root = home.root
+        self.options = home.options
 
     def _reports(self, issues, errors):
         # Private report files override imported threads for the same day.
@@ -251,11 +324,11 @@ class Morning:
             rows.append(row)
         return {"today": today, "day": day, "time": now.strftime("%H:%M"), "rows": rows}
 
-    def search(self, term, source=""):
+    def search(self, term, source="", *, clean_up=None):
         """Literal matches only. Keep results out of the ordinary wiki index and browser history."""
-        term = term.strip()
-        if not 1 <= len(term) <= 80 or (source and source not in SOURCES):
-            raise ValueError("请缩短关键词或选择有效的栏目。")
+        if source and source not in SOURCES:
+            raise ValueError("请选择有效的栏目。")
+        words = answers.wanted(term)
         issues, errors = self._archive()
         if source in ("", "ai"):
             try:
@@ -273,22 +346,27 @@ class Morning:
         matches = []
         for key in [source] if source else SOURCES:
             for day, value in issues[key].items():
-                plain = catalog.clean(
-                    re.sub(r"<https?://[^<>\s]+>", "", value.get("body", ""), flags=re.IGNORECASE)
-                )
-                found = plain.lower().find(term.lower())
-                if found >= 0:
+                body = value.get("body", "")
+                # Clean the whole report first. A cut through a link or a code hides what it was.
+                body = clean_up(body) if clean_up else body
+                plain = catalog.clean(re.sub(r"<https?://[^<>\s]+>", "", body, flags=re.IGNORECASE))
+                folded = plain.lower()
+                here = [w for w in words if w in folded]
+                if here:
+                    first = min(here, key=folded.find)
                     matches.append(
                         {
                             "key": key,
                             "label": SOURCES[key][0],
                             "day": day,
-                            "snippet": bulletins.snippet(plain, found),
+                            "snippet": bulletins.snippet(plain, folded.find(first)),
+                            "term": first,
+                            "missing": [w for w in words if w not in here],
                         }
                     )
         matches.sort(key=lambda item: item["day"], reverse=True)
         return {
-            "matches": matches,
+            "matches": answers.best(matches, words),
             "unavailable": [
                 SOURCES[key][0]
                 for key, error in errors.items()

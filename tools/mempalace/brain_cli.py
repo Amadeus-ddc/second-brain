@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import runpy
+import sqlite3
 import subprocess
 import sys
 from datetime import date
@@ -36,7 +37,10 @@ USAGE = """Second Brain · 在知识库根目录使用 ./brain <命令>
   propose --help                  核对证据并预览候选记忆
   serve [--open] [--port 0] [--read-only]    在本机打开书桌
   serve --inbox --open            读定时汇总和本机对话结论
-  briefing read|save|status       本机私人首页要点，仅读定时汇总
+  briefing guide                  每天整理要点、项目进展和记着的事的步骤
+  briefing read|save|status|card  本机私人首页要点，仅读定时汇总；card 生成手机卡片
+  projects read|save|status       按项目目录核对已接入对话的最终答复
+  notes read|save|status          几家 AI 共用的、记着的事
   sources status [--dialogs]     查看栏目状态，按需统计对话
   sources link|unlink <来源>      连接或断开已授权的本机来源
   sources aihot [--day 日期]      获取指定日期的 AIHOT 日报
@@ -167,6 +171,8 @@ def main():
     if cmd == "init":
         print(ROOT)
         return 0
+    if cmd in {"briefing", "projects", "notes"} and "--private" in flags:
+        raise ValueError("首页要点、项目进展和记着的事不使用私人日记入口。")
     if cmd == "build":
         if rest:
             raise ValueError("build 不接受路径，请在目标知识库中执行")
@@ -190,10 +196,13 @@ def main():
         if flags:
             raise ValueError("请直接用 sources 命令。导入笔记时用 --visibility 指定可见性。")
         return command(ROOT, lib, rest)
-    if cmd == "briefing":
-        if lib.private:
-            raise ValueError("首页要点不使用私人日记入口。")
-        from briefing import command
+    if cmd in {"briefing", "projects", "notes"}:
+        if cmd == "projects":
+            from progress import command
+        elif cmd == "notes":
+            from notes import command
+        else:
+            from briefing import command
 
         return command(ROOT, lib, rest)
     if cmd == "serve":
@@ -218,6 +227,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, sqlite3.Error) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

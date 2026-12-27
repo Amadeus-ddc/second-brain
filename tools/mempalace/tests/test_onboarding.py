@@ -22,6 +22,7 @@ sys.path.insert(0, str(HERE))
 import aihot_daily
 import local_answers
 import sources
+from workspace import Reach
 
 DAY = "2024-04-05"
 
@@ -97,10 +98,10 @@ class Onboarding(unittest.TestCase):
         self.assertNotIn("备选方案", status)
         self.assertNotIn("在河堤", status)
         self.assertEqual(json.loads(status)["dialogs"]["by_source"], {"other": 1})
-        listing = local_answers.conversations(self.home, root=self.root)
+        listing = local_answers.conversations(Reach(self.root, self.home))
         selected = listing["threads"][0]["id"]
         self.assertNotIn("在河堤", str(listing))
-        value = local_answers.conversations(self.home, selected, root=self.root)
+        value = local_answers.conversations(Reach(self.root, self.home), selected)
         self.assertIn("在河堤", value["answers"][0]["body"])
         self.assertFalse(json.loads(self.cli("briefing", "status"))["sources"])
 

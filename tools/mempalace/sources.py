@@ -38,9 +38,7 @@ def status(library, day, dialogs=False):
         },
     }
     if dialogs:
-        listing = local_answers.conversations(
-            feed.home, root=feed.root, providers=feed.options.get("dialogs", [])
-        )
+        listing = local_answers.conversations(feed.home)
         result["dialogs"] = {
             "by_source": Counter(t["source"] for t in listing["threads"]),
             "by_reader": Counter(t["via"] for t in listing["threads"]),

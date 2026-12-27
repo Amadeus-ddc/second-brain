@@ -1,4 +1,19 @@
 /* The desk uses system fonts and artwork bundled with the app. */
+/* Iowan's letters and figures are larger and darker than Songti's at the same size. */
+@font-face {
+  font-family: DeskLatin;
+  src: local('IowanOldStyle-Roman'), local('Iowan Old Style Roman'), local('Iowan Old Style');
+  font-weight: 100 500;
+  size-adjust: 96%;
+  unicode-range: U+20-7E, U+A1-FF, U+2013;
+}
+@font-face {
+  font-family: DeskLatin;
+  src: local('IowanOldStyle-Bold'), local('Iowan Old Style Bold');
+  font-weight: 600 900;
+  size-adjust: 93%;
+  unicode-range: U+20-7E, U+A1-FF, U+2013;
+}
 :root {
   --paper: #faf9f5;
   --sheet: #fffefa;
@@ -17,10 +32,10 @@
   --warm: #f9ebd9;
   --highlight: #f7da91;
   --shadow: 0 20px 70px #192e2324, 0 3px 9px #221a1310;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', 'Songti SC', STSong, 'Noto Serif CJK SC', Georgia, serif;
+  --serif: DeskLatin, 'Songti SC', STSong, 'Noto Serif CJK SC', Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   --digits: ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --header: 74px;
+  --header: 60px;
   --gap: clamp(24px, 4.5vw, 68px);
   --cover-paper: #f9f0dc;
   --cover-rgb: 249, 240, 220;
@@ -297,7 +312,7 @@ hr {
   gap: clamp(22px, 5vw, 74px);
 }
 .brand {
-  font: 700 23px/1.1 var(--serif);
+  font: 700 21px/1.1 var(--serif);
   color: var(--ink);
   letter-spacing: 0.075em;
   gap: 11px;
@@ -307,14 +322,14 @@ hr {
   flex: none;
 }
 #nav {
-  gap: clamp(18px, 2.4vw, 39px);
+  gap: clamp(20px, 2.6vw, 36px);
   height: 100%;
 }
 #nav a {
   position: relative;
   height: 100%;
   color: var(--quiet);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   white-space: nowrap;
   gap: 3px;
@@ -371,8 +386,11 @@ hr {
   font-size: 14px;
   white-space: nowrap;
 }
+#find span {
+  min-width: 176px;
+}
 #find kbd {
-  margin-left: 21px;
+  margin-left: 14px;
   font-size: 12px;
   background: none;
   border-color: var(--rule);
@@ -1005,6 +1023,9 @@ hr {
   }
   #utilities {
     gap: 4px;
+  }
+  #find span {
+    min-width: 0;
   }
   #find kbd {
     margin-left: 8px;

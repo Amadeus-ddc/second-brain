@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dispatchHTML, leads, markdown, mixResults, pickStories, priorityGroups, projectBrief, quoteLocator } from '../web/reading.js'
+import { arrange, dispatchHTML, leads, markdown, mixResults, pickStories, priorityGroups, projectBrief, quoteLocator } from '../web/reading.js'
 
 const render = (s) => markdown(s, 'wiki/derived/sample.md', '示例')
+// The page modules look up their fixed elements once on import.
+const element = { content: '', open: false, dataset: {}, addEventListener() {} }
+Object.assign(globalThis, {
+  window: globalThis,
+  document: { querySelector: () => element, querySelectorAll: () => [], addEventListener() {} },
+  location: { hash: '', pathname: '/' },
+  history: { replaceState() {} },
+  sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+})
+const { S } = await import('../web/ui.js')
+const today = await import('../web/today.js')
+const projects = await import('../web/projects.js')
+const { continuePrompt } = projects
 
 test('summaries keep web sources, never load markup or local vault commands', () => {
   const html = dispatchHTML(
@@ -14,6 +27,14 @@ test('summaries keep web sources, never load markup or local vault commands', ()
   assert.match(html, /href="https:\/\/example.org\/mail"/)
   assert.doesNotMatch(html, /<iframe|javascript:|file:|obsidian:|#note/)
   assert.match(html, /&lt;iframe/)
+  // Reports also paste addresses as plain text, sometimes right against the next sentence.
+  const pasted = dispatchHTML(
+    '意义在此。https://mp.weixin.qq.com/s?__biz=A%3D&mid=2 后文\n\n见https://www.example.org/docs/。\n\n`curl https://example.org/raw`\n\n```\nhttps://example.org/block\n```'
+  )
+  assert.match(pasted, /意义在此。<a href="https:\/\/mp\.weixin\.qq\.com\/s\?__biz=A%3D&amp;mid=2"[^>]*>微信原文<\/a> 后文/)
+  assert.match(pasted, /见<a href="https:\/\/www\.example\.org\/docs\/"[^>]*>example\.org\/docs<\/a>。/)
+  assert.equal(pasted.match(/<a /g).length, 2)
+  assert.equal(render('见 https://example.org/a 与 <https://example.org/b>'), '<p>见 https://example.org/a 与 &lt;https://example.org/b&gt;</p>')
 })
 
 test('daily previews distinguish headlines from actionable lines and URLs', () => {
@@ -102,6 +123,26 @@ test('search keeps title matches above attached tasks and shows direct notes abo
   assert.deepEqual(mixResults([], [note], '棋'), [note])
 })
 
+test('what is remembered leads the search and loose matches never bury it', () => {
+  const loose = Array.from({ length: 9 }, (_, n) => ({ title: '沾边的 ' + n, partial: true }))
+  const page = { title: '正好说到的一页' }
+  const rows = [
+    { title: '群里提到', group: '每日汇总' },
+    { title: '周一开课', group: '记着的事' },
+    { title: '材料准备', group: '跟 AI 的对话' },
+  ]
+  const names = arrange([...loose, page, ...rows]).map((v) => v.title)
+  assert.deepEqual(names.slice(0, 4), ['周一开课', '正好说到的一页', '群里提到', '材料准备'])
+  assert.deepEqual(names.slice(4), ['沾边的 0', '沾边的 1', '沾边的 2', '沾边的 3'])
+  // A remembered line with only some of the words is a hint, not an answer.
+  const hint = { title: '上海到杭州', group: '记着的事', partial: true }
+  assert.deepEqual(arrange([page, hint, rows[2], ...loose.slice(0, 1)]).map((v) => v.title),
+    ['正好说到的一页', '材料准备', '上海到杭州', '沾边的 0'])
+  // Until something else has been found the pages stay as they were ranked.
+  const alone = [{ title: '甲', partial: true }, { title: '乙' }]
+  assert.deepEqual(arrange(alone).map((v) => v.title), ['甲', '乙'])
+})
+
 test('a handoff keeps observation and availability dates distinct, personal drafts are opt-in', () => {
   const project = {
     title: '雨天记录',
@@ -127,4 +168,118 @@ test('deadlines move out of active priorities without marking work complete', ()
   const after = priorityGroups({ ...issue, today: '2024-05-22', time: '00:05' })
   assert.deepEqual(after, { action: [invitation], watch: [reading], elapsed: [event] })
   assert.equal('done' in event, false)
+})
+
+test('reports keep nested bullets together while wiki blocks stay flat for saved positions', () => {
+  const report = '- **群一**：周六去海边\n  - 集合时间待定\n  - 自带水\n  — 管理员\n- **群二**：外拍\n\n1. 先借书\n\n   记得带证件\n2. 再还书\n\n收尾一句。'
+  const html = dispatchHTML(report)
+  assert.equal(
+    html,
+    '<ul><li><strong>群一</strong>：周六去海边<ul><li>集合时间待定</li><li>自带水</li></ul><p>— 管理员</p></li><li><strong>群二</strong>：外拍</li></ul>' +
+    '<ol start="1"><li>先借书<p>记得带证件</p></li><li>再还书</li></ol><p>收尾一句。</p>'
+  )
+  assert.equal(render('- 甲\n  - 乙\n- 丙'), '<ul><li>甲</li><li>乙</li><li>丙</li></ul>')
+  assert.doesNotMatch(dispatchHTML('- 甲\n  - <img src=x onerror=alert(1)>'), /<img/)
+  // An indented first line, a jump in depth and a change of marker must not lose text.
+  assert.equal(
+    dispatchHTML('  - 甲\n      - 乙\n   1. 丙\n   2. 丁\n- 戊\n\n'),
+    '<ul><li>甲<ul><li>乙</li></ul><ol start="1"><li>丙</li><li>丁</li></ol></li><li>戊</li></ul>'
+  )
+})
+
+const item = (changes = {}) => ({
+  id: 'a'.repeat(12), kind: 'do', title: '续借两本书', detail: '本周五前可在线续借', until: '2026-12-21 21:00',
+  from: [{ day: '2026-12-20', key: 'mail' }, { day: '2026-12-21', key: 'mail' }, { day: '2026-12-21', key: 'groups' }],
+  days: 1, state: 'open', by: 'you', reason: '', recheck: false, excerpt: false, ...changes,
+})
+const issueFor = (focus = {}, changes = {}) => ({
+  today: '2026-12-21', day: '2026-12-21', time: '10:00', rows: [],
+  focus: { status: 'ready', written: '2026-12-21 09:15', partial: false, items: [], carry: [], handled: [], later: [], ...focus },
+  ...changes,
+})
+S.home = { today: '2026-12-21', projects: [] }
+S.desk = { readOnly: false, notes: [], saved: [], history: [] }
+const page = (issue) => {
+  today.dayHead(issue)
+  return today.agenda()
+}
+
+test('deadlines read as today or tomorrow, then as a date', () => {
+  for (const [until, text] of [
+    ['', ''], ['2026-12-21 11:30', '今天 11:30'], ['2026-12-21 23:59', '今晚 23:59'],
+    ['2026-12-22 09:00', '明天 09:00'], ['2026-12-22 18:00', '明晚 18:00'], ['2027-01-03 12:00', '01.03 12:00'],
+  ]) assert.equal(today.deadline(until, '2026-12-21'), text)
+})
+
+test('handing an item to AI gives context and a stop before anything is sent', () => {
+  const text = today.askPrompt(item(), '2026-12-21')
+  assert.match(text, /续借两本书\n本周五前可在线续借\n截止：今晚 21:00\n来源：12\.20 邮件、12\.21 邮件、12\.21 微信群/)
+  assert.match(text, /给我看过再做。$/)
+  assert.doesNotMatch(text, /undefined|null|aaaaaaaaaaaa/)
+  const short = today.askPrompt(item({ detail: '', until: '' }), '2026-12-21')
+  assert.match(short, /：\n\n续借两本书\n来源：/)
+  const prompt = continuePrompt({ title: '示例', progress: '接口跑通', next: '' })
+  assert.match(prompt, /^接着做「示例」。/)
+  assert.doesNotMatch(prompt, /下一步：|undefined|null/)
+})
+
+test('the day says what is left in plain words and never renders markup from a report', () => {
+  const bad = '<img src=x onerror=alert(1)>'
+  const html = page(issueFor({
+    items: [item({ title: bad, detail: bad, days: 4, recheck: true }), item({ id: 'b'.repeat(12), until: '2026-12-21 09:00', title: '已经过去' })],
+    carry: [item({ id: 'c'.repeat(12), title: '前天的事' })],
+    handled: [item({ id: 'd'.repeat(12), state: 'done', by: 'report', reason: bad })],
+    later: [item({ id: 'e'.repeat(12), state: 'later' })],
+  }))
+  assert.doesNotMatch(html, /<img/)
+  for (const text of ['09:15 整理', '今晚 21:00 截止', '连续 4 天', '来源有更新', '前几天没处理完的 1 件', '时间已过 1 件', '已处理 1 件', '报告里已有结果', '明天再看 1 件'])
+    assert.ok(html.includes(text), text)
+  assert.ok(page(issueFor({ status: 'clear' })).includes('今天没有要处理的事。'))
+  assert.ok(page(issueFor({ status: 'done' })).includes('今天的都处理完了。'))
+  const partial = page(issueFor({ status: 'clear', partial: true, gaps: ['mail', 'canvas'], waiting: ['week'] }))
+  assert.ok(partial.includes('读到的里面没有要处理的事。邮件、课程没读全，周报还没到。之后又有新内容，还没整理。'))
+  assert.doesNotMatch(partial + page(issueFor({ status: 'done', partial: true })), /今天没有要处理|今天的都处理完了/)
+  assert.ok(page(issueFor({ status: 'pending', written: '' }, { rows: [{ state: 'waiting', due: '08:30' }] })).includes('预计 08:30 起'))
+})
+
+test('earlier days and yesterday shown early in the morning cannot be marked', () => {
+  const past = page(issueFor({ items: [item()] }, { day: '2026-12-20' }))
+  const recap = page(issueFor({ status: 'recap', items: [item()] }))
+  for (const html of [past, recap]) assert.doesNotMatch(html, /data-act="mark"|data-act="ask"/)
+  assert.ok(past.includes('那天要处理的') && recap.includes('先看昨天的'))
+  assert.match(page(issueFor({ items: [item()] })), /data-mark="done"[\s\S]*data-act="ask"[\s\S]*data-mark="later"[\s\S]*data-mark="mute"/)
+})
+
+test('the projects page shows what is remembered, where it came from and what it replaced', async () => {
+  const chat = { day: '2026-05-01', key: 'chat', id: 'a'.repeat(24), title: '陶艺班的安排' }
+  const line = (id, text, more = {}) => ({ id, text, day: '2026-05-01', from: [chat], ...more })
+  const page = {
+    projects: [{ project: 'book', title: '图书', page: 'wiki/concepts/book.md', progress: '在整理', next: '贴标签', day: '2026-05-01', refs: [], live: {} }],
+    notes: [
+      { subject: '图书', notes: [line('1'.repeat(12), '书架要留一层给地图')] },
+      { subject: '陶艺班', notes: [line('2'.repeat(12), '<b>周一</b>开课', { before: [{ text: '周日开课', day: '2026-04-28' }], from: [{ day: '2026-05-01', key: 'groups' }] })] },
+    ],
+  }
+  S.home = { today: '2026-05-02', projects: [], decisions: [] }
+  S.desk = { readOnly: false, notes: [] }
+  const html = projects.render(page, true)
+  // A project keeps its own lines. Only the rest is listed below.
+  assert.ok(html.indexOf('书架要留一层给地图') < html.indexOf('另外记着的'))
+  assert.equal(html.match(/<h3>/g).length, 1)
+  assert.match(html, /&lt;b&gt;周一&lt;\/b&gt;开课/)
+  assert.match(html, /之前记的是「周日开课」/)
+  assert.match(html, /href="#chats\?id=a{24}"[^>]*>陶艺班的安排</)
+  assert.match(html, /href="#inbox\?day=2026-05-01&amp;source=groups">微信群</)
+  assert.equal(html.match(/data-act="wrong"/g).length, 2)
+  assert.doesNotMatch(projects.render(page, false), /data-act="wrong"/)
+  assert.doesNotMatch(projects.render({ ...page, notes: [] }, true), /另外记着的/)
+  // A window opened before the update still talks to the old service, which sends no notes.
+  assert.match(projects.render({ projects: page.projects }, true), /贴标签/)
+})
+
+test('an item from a conversation links back to it and tells the AI where to look', () => {
+  const chat = { day: '2026-05-01', key: 'chat', id: 'a'.repeat(24), title: '陶艺班的安排' }
+  assert.match(today.originLink(chat), /href="#chats\?id=a{24}"/)
+  const prompt = today.askPrompt({ title: '带上材料', detail: '', until: '', from: [chat] }, '2026-05-02')
+  assert.match(prompt, /来源：05\.01 对话「陶艺班的安排」/)
 })
