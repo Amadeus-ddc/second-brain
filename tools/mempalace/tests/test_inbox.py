@@ -7,6 +7,7 @@ import datetime as dt
 import http.client
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -32,6 +33,16 @@ from starter import create
 from workspace import Reach
 
 JOBS = {"mail": "automation-3", "canvas": "canvas", "week": "automation"}
+
+
+def as_shown(path):
+    """A pattern for a path inside JSON or a printed dict, where Windows separators are doubled."""
+    return re.escape(json.dumps(str(path))[1:-1])
+
+
+def private_mode(path):
+    """Only its owner may read it. Windows keeps no such bits."""
+    return os.name == "nt" or path.stat().st_mode & 0o777 == 0o600
 
 
 def example():
@@ -254,7 +265,7 @@ class Digest(unittest.TestCase):
         }
         self.assertEqual(briefing.save(self.home, issue, draft), 2)
         path = self.home / ".second-brain/briefings/2026-12-21.json"
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertTrue(private_mode(path))
         saved = path.read_text()
         self.assertNotIn("两间教室", saved)
         self.assertNotIn("PRIVATE_PROGRESS", saved)

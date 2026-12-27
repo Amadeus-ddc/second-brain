@@ -25,7 +25,7 @@ from inbox_tools import NOTE, InboxTools
 from local_answers import LOCAL
 from morning import SOURCES
 from workspace import REPO
-from test_inbox import IDS, PUBLIC, linked, seed, writer
+from test_inbox import IDS, PUBLIC, as_shown, linked, private_mode, seed, writer
 
 spec = importlib.util.spec_from_file_location("query_adapter", HERE.parent / "query-adapter.py")
 adapter = importlib.util.module_from_spec(spec)
@@ -205,7 +205,7 @@ class Tools(unittest.TestCase):
             self.assertEqual(len(detail["answers"]), 1)
             self.assertEqual(detail["note"], NOTE)
             self.assertNotRegex(
-                str(detail) + str(row), "PROGRESS|DO_NOT_DISPLAY|TOOL_MESSAGE|workspace|" + str(self.home)
+                str(detail) + str(row), "PROGRESS|DO_NOT_DISPLAY|TOOL_MESSAGE|workspace|" + as_shown(self.home)
             )
         hit, = self.call("conversations", query="湖边")["conversations"]
         self.assertIn("沿原路返回", hit["snippet"])
@@ -265,7 +265,8 @@ class Tools(unittest.TestCase):
         file.write_text(file.read_text().replace("确认读书会的场地", "确认场地<img src=x onerror=alert(1)>"))
         data = json.loads(card.write(self.home, self.tools.feed, []))
         path = self.home / ".second-brain/card.html"
-        self.assertEqual((data["path"], path.stat().st_mode & 0o777), (str(path), 0o600))
+        self.assertEqual(data["path"], str(path))
+        self.assertTrue(private_mode(path))
         page = path.read_text()
         self.assertIn("收齐年末书单", page)
         self.assertNotRegex(page, r"<img|<script|https?://|href=|src=\w+ onerror=alert\(1\)>(?!&)")

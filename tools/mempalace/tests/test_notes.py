@@ -20,7 +20,7 @@ import inbox_tools
 import local_answers as local
 import notes
 import progress
-from test_inbox import IDS, NOW, writer
+from test_inbox import IDS, NOW, as_shown, writer
 from test_progress import CLUE, DAY, Vault
 from test_tools import adapter
 
@@ -405,7 +405,7 @@ class Kept(Vault):
         self.assertNotIn("project", by_id[self.chat])
         self.assertIn(CLUE, by_id[self.chat]["answers"][0]["body"])
         self.assertEqual({c.get("project") for c in found["conversations"]}, {None, "图书"})
-        self.assertNotRegex(json.dumps(found, ensure_ascii=False), "workspace|" + str(self.home))
+        self.assertNotRegex(json.dumps(found, ensure_ascii=False), "workspace|" + as_shown(self.home))
         # Saving, even with nothing to change, moves the starting point to what was read.
         self.save()
         self.assertEqual(notes.read(self.root, self.library, self.reach, LATER)["conversations"], [])
