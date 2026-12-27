@@ -167,12 +167,12 @@ def main():
     if not args:
         raise ValueError("请指定命令")
     cmd, rest = args[0], args[1:]
+    if cmd in {"briefing", "projects", "notes"} and "--private" in flags:
+        raise ValueError("首页要点、项目进展和记着的事不使用私人日记入口。")
     ensure_workspace()
     if cmd == "init":
         print(ROOT)
         return 0
-    if cmd in {"briefing", "projects", "notes"} and "--private" in flags:
-        raise ValueError("首页要点、项目进展和记着的事不使用私人日记入口。")
     if cmd == "build":
         if rest:
             raise ValueError("build 不接受路径，请在目标知识库中执行")
@@ -208,7 +208,12 @@ def main():
     if cmd == "serve":
         from local_server import serve
 
-        return serve(lib, rest, refresh=refresh)
+        def follow():
+            # A page written from the window also shows up in the generated lists.
+            navigation.update(ROOT, quiet=True)
+            refresh()
+
+        return serve(lib, rest, refresh=follow)
     if cmd == "propose":
         propose(rest, lib)
         return 0

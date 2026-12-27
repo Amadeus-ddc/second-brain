@@ -6,6 +6,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import posixpath
 import re
 import sys
 from contextlib import closing
@@ -15,6 +16,7 @@ import yaml
 
 import agenda
 import briefing
+import catalog
 import local_answers as local
 from desk import install_file, plain, safe_child
 from morning import parse_day
@@ -210,13 +212,19 @@ def save(root, library, home, payload, now):
             quote = briefing.line(quote, 80, "引文")
             # A same-day correction can still cite the answers used in the previous save.
             messages = _recent(home, info, ref, now - dt.timedelta(hours=48), now, quote=quote)
-            if len(quote) < 4 or not messages:
+            if len(plain(quote)) < 4 or not messages:
                 raise ValueError(f"请从 {uid} 的最终答复中连续引用 4 至 80 个字符。")
             checked.append({
                 **{k: local.shared(info)[k] for k in ("id", "title", "via")},
                 "time": messages[0]["time"], "quote": quote,
             })
         previous = latest.get(key)
+        newest = max(dt.datetime.fromisoformat(ref["time"]) for ref in checked)
+        if previous and previous["day"] == day and any(
+            dt.datetime.fromisoformat(ref["time"]) > newest
+            for ref in json.loads(previous["refs"]) if ref.get("time")
+        ):
+            raise ValueError(f"{key} 刚按更新的答复记过，请重新 read 再写。")
         # Correcting today's entry may reuse its evidence. A new day needs something new.
         if previous and previous["day"] != day and all(
             dt.datetime.fromisoformat(ref["time"]) <= previous["read"]
@@ -344,13 +352,17 @@ def _rewrite(raw, project, day, following, line):
     except yaml.YAMLError:
         raise ValueError("项目页页头无法解析，请检查原文。") from None
     # The index may be older than the file. Apply its visibility rules to the current text.
-    tags = data.get("tags") if isinstance(data, dict) else None
+    data = data if isinstance(data, dict) else {}
+    listed = lambda key: [str(v).strip() for v in (data.get(key) if isinstance(data.get(key), list) else [data.get(key)])]
+    places = [re.sub(r"^\[\[|\|.*$|\]\]$", "", v).replace("\\", "/") for k in ("sources", "raw_path", "raw") for v in listed(k)]
+    places = [posixpath.normpath(re.sub(r"^(?:\.{1,2}/)+", "", v)) for v in places]
     if (
-        not isinstance(data, dict) or data.get("project") != project
+        data.get("project") != project
         or data.get("entity_type") != "project"
         or data.get("private") or data.get("visibility", "local") != "local"
         or data.get("source_type") == "audio"
-        or {"diary", "daily-diary", "private"} & set(tags if isinstance(tags, list) else [tags])
+        or {"diary", "daily-diary", "private"} & set(listed("tags"))
+        or any(catalog.is_private_path(v) for v in places)
     ):
         raise ValueError("项目页身份或可见性已变化，请刷新。")
     if str(data.get("updated"))[:10] > day:
@@ -370,7 +382,14 @@ def _rewrite(raw, project, day, following, line):
         raise ValueError("请检查项目页的 next_step 和 updated 单行字段。")
     top, body = text[:header.end()], text[header.end():]
     for start, end, replacement in reversed(edits):
-        top = top[:start] + replacement + top[end:]
+        # An empty value starts right behind its colon.
+        top = top[:start] + (" " if top[start - 1] == ":" else "") + replacement + top[end:]
+    try:
+        written = yaml.safe_load(top[header.start(2):header.end(2) + len(top) - header.end()])
+        if written["next_step"] != following or str(written["updated"]) != day:
+            raise ValueError
+    except (yaml.YAMLError, ValueError, TypeError, KeyError):
+        raise ValueError("写入后项目页页头会读不出来，请先检查原文。") from None
     if START in body or END in body:
         if body.count(START) != 1 or body.count(END) != 1 or body.index(START) > body.index(END):
             raise ValueError("请核对项目页的近况区块标记。")

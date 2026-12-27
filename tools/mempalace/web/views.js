@@ -315,6 +315,7 @@ function librarySide(role) {
       ${place('review', '每日阅读', 'daily', S.home.counts.daily)}
       ${place('timeline', '时间线', 'timeline')}
       ${place('notes', '手记', 'notes', S.desk.notes.length)}
+      ${personal ? place('chats', '以前的结论', 'chats') : ''}
       ${Object.entries(byProgress)
         .filter(([r]) => r !== 'due' || buckets.due)
         .map(([r, t]) => row(r, t, { saved: 'bookmark', due: 'clock', history: 'review' }[r], buckets[r]))

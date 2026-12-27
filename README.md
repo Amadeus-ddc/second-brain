@@ -102,7 +102,7 @@ AI 可先运行 `python3 start.py --demo check` 和 `python3 start.py --demo bri
 
 ## 隐私和备份
 
-- 默认不连外部应用。个人版启动后「今天」会直接显示私人材料，共享屏幕前先切到「资料库」。
+- 默认不连外部应用。个人版启动后「今天」会直接显示私人材料，共享屏幕前先切到「资料库」，也可以在偏好设置里关掉「启动时先看「今天」」。
 - 常规入口不展示私人日记。私人模式、报告入口、只读模式和它们的限制见[数据边界](docs/architecture.md#数据边界)。
 - `vault/`、`.demo/`、模型和本地状态均被 Git 忽略。**整个资料库按私人数据保管**，包括隐藏目录、临时索引和备份。请勿将使用后的项目目录整体打包发给别人。
 - 没有默认的云同步或加密存储。选择外部 AI 处理报告时，相关内容会交给该服务。
@@ -111,7 +111,7 @@ AI 可先运行 `python3 start.py --demo check` 和 `python3 start.py --demo bri
 
 ```sh
 python3 -m pip install -r tools/mempalace/requirements.txt
-python3 -m unittest discover -s tools/mempalace/tests -v
+PYTHONUTF8=1 python3 -m unittest discover -s tools/mempalace/tests -v
 node --test tools/mempalace/tests/test_web.mjs
 ```
 

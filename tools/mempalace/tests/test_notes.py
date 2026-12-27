@@ -6,11 +6,14 @@ import datetime as dt
 import json
 import os
 import sqlite3
+import sys
 import unittest
 from contextlib import closing
 from types import SimpleNamespace
+from pathlib import Path
 from unittest.mock import patch
 
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 import agenda
 import briefing
 import inbox_tools
@@ -155,8 +158,9 @@ class Kept(Vault):
         # Its reminder goes with it and leaves nothing behind that could be taken back by itself.
         self.assertEqual((self.kept(), self.items(), self.on_the_page(DAY)), ([], {}, {}))
         listed = notes.read(self.root, self.library, self.reach, LATER)
-        self.assertEqual((listed["notes"], listed["wrong"][0]["text"]), ([], "他打算每天早起跑步"))
-        with self.assertRaisesRegex(ValueError, "说过这条不对"):
+        self.assertEqual(listed["notes"], [])
+        self.assertNotIn("早起跑步", json.dumps(listed, ensure_ascii=False))
+        with self.assertRaisesRegex(ValueError, "标过不对"):
             self.save([self.note("他打算每天早起跑步了")], now=LATER)
         for uid, action, expect in (
             ("0" * 12, "wrong", ""), (row["id"], "delete", ""), ("../x", "wrong", ""), (row["id"], "wrong", ""),
@@ -264,6 +268,16 @@ class Kept(Vault):
         with self.assertRaisesRegex(ValueError, "没有可撤销"):
             agenda.mark(self.root, first, "undo", day=soon, now=on_day)
         self.assertEqual(self.on_the_page(moved["on"]), {"items": ["表格延到下周一前交"]})
+
+    def test_new_words_bring_their_own_evidence_and_an_abandoned_date_stays_quiet(self):
+        self.save([self.note("周六去湖边", refs={"groups": "社团计划周六去海边"}, remind={"on": DAY, "title": "带上湖边地图"})])
+        far, near = agenda.shift(DAY, 11), agenda.shift(DAY, 1)
+        for text, on in (("改到十一天后去", far), ("又提前到明天去", near)):
+            self.save([self.note(text, replaces=self.kept()[0]["id"], remind={"on": on, "title": text})])
+        focus = briefing.highlights(self.root, {"day": DAY, "today": DAY, "time": "12:00", "rows": []})
+        self.assertEqual({p["key"] for p in focus["later"][0]["from"]}, {"chat"})
+        self.assertEqual(self.on_the_page(near), {"items": ["又提前到明天去"]})
+        self.assertEqual(self.on_the_page(far), {})
 
     def test_a_moved_date_takes_its_reminder_along(self):
         first, second = agenda.shift(DAY, 1), agenda.shift(DAY, 3)

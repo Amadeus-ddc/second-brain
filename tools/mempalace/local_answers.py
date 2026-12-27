@@ -156,7 +156,7 @@ def _workspace(value):
 
 
 UNNAMED = "未命名对话"
-LINK = re.compile(r"\[[^\]\n]*\]\(https?://([^/\s)]+)[^)\s]*\)|https?://([^/\s)…]+)\S*")
+LINK = re.compile(r"\[[^\]\n]*\]\(https?://([^/\s)?#]+)[^)\s]*\)|https?://([^/\s)…?#]+)\S*")
 
 
 # A label, then whatever a report puts before the secret: emphasis, a remark in brackets,
@@ -185,7 +185,8 @@ def _bad_title(value):
         or value.startswith(("/", "~/", "-Users-", "-home-", "# Files mentioned by the user",
                              "# AGENTS.md", "<", "Automation:", "# Applications mentioned",
                              "http://", "https://", "[http"))
-        or re.match(r"^[a-zA-Z]:[\\/]", value)
+        # A folder as a path, or the way Claude Code writes one: -Users-name-books, C--books.
+        or re.match(r"^(?:[a-zA-Z]:[\\/]|(?:[a-zA-Z]-)?-\w)", value)
     )
 
 
@@ -214,7 +215,8 @@ def _title(value, first=""):
     value = " ".join((value or "").split())
     opening = value.rstrip(".… ")
     # Without a generated name, both Codex and T3 store the first message itself as the title.
-    quoted = bool(opening) and " ".join((first or "").split()).startswith(opening)
+    # An index that does not keep that message cannot rule it out.
+    quoted = bool(opening) and (first is None or " ".join(first.split()).startswith(opening))
     if _bad_title(value):
         attached = (first or "").startswith("# Files mentioned by the user")
         first = re.sub(r"(?s)^# Files mentioned by the user.*?# My request for Codex:\s*", "", first or "")
@@ -365,7 +367,7 @@ def _catalogue(home):
             with codex_db(home) as db:
                 columns = {r[1] for r in db.execute("PRAGMA table_info(threads)")}
                 cwd = "cwd" if "cwd" in columns else "''"
-                first = "first_user_message" if "first_user_message" in columns else "''"
+                first = "first_user_message" if "first_user_message" in columns else "NULL"
                 for row in db.execute(f"""
                     SELECT id,coalesce(nullif(name,''),title) label,updated_at,{cwd} cwd,{first} initial FROM threads
                     WHERE archived=0 AND thread_source='user' AND agent_path IS NULL

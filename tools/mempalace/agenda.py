@@ -124,6 +124,8 @@ def records(db):
     if db is None:
         return {}
     rows, hidden = {}, struck_out(db)
+    marked = db.execute("SELECT 1 FROM sqlite_master WHERE name='marks'").fetchone()
+    stale = {r[0][6:] for r in db.execute("SELECT name FROM marks WHERE name LIKE 'stale %'")} if marked else set()
     for row in db.execute("""
         SELECT i.*, (SELECT group_concat(day) FROM seen WHERE item=i.id) dates,
           (SELECT max(id) FROM actions WHERE item=i.id AND undone=0 AND action!='undo') action,
@@ -135,6 +137,7 @@ def records(db):
         item = dict(row)
         item["seen"] = (item.pop("dates") or "").split(",")
         item["origin"] = json.loads(item["origin"])
+        item["stale"] = item["id"] in stale
         rows[item["id"]] = item
     return rows
 
@@ -201,7 +204,18 @@ def read_until(db, name):
     return dt.datetime.fromisoformat(row[0]) if row else None
 
 
+def mark_stale(db, uid, day, stale):
+    """A report this item rests on was changed, and nobody has confirmed the item since."""
+    if stale:
+        db.execute("INSERT OR REPLACE INTO marks VALUES(?,?)", ("stale " + uid, day))
+    else:
+        db.execute("DELETE FROM marks WHERE name=?", ("stale " + uid,))
+
+
 def mark_read(db, name, until):
+    """Never backwards. A slower run that started earlier has not read less than this one."""
+    last = read_until(db, name)
+    until = max(until, last) if last else until
     db.execute("INSERT OR REPLACE INTO marks VALUES(?,?)", (name, until.isoformat(timespec="seconds")))
 
 
@@ -213,6 +227,7 @@ def replan(db, row, entry, origin, day):
         "UPDATE items SET title=?, detail=?, until=?, origin=? WHERE id=?",
         (entry["title"], entry["detail"], entry["until"], json.dumps(origin, ensure_ascii=False), uid),
     )
+    mark_stale(db, uid, day, False)
     if row["first"] > day:
         # Nobody has seen it yet. It simply starts on another day.
         db.execute("UPDATE items SET first=?, last=?, changed=? WHERE id=?", (on, on, on, uid))
@@ -227,6 +242,8 @@ def replan(db, row, entry, origin, day):
             (on if on > day else "", day, day, uid),
         )
         db.execute("UPDATE actions SET undone=1 WHERE item=?", (uid,))
+        # A later day it was once planned for no longer counts.
+        db.execute("DELETE FROM seen WHERE item=? AND day>?", (uid, day))
     db.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (uid, on))
 
 

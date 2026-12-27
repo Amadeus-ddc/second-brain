@@ -128,7 +128,6 @@ def read(root, library, home, now):
     return progress._unfinished({
         "day": day, "until": now.isoformat(timespec="seconds"),
         "limit": LIMIT, "notes": kept,
-        "wrong": [{k: r[k] for k in ("subject", "text")} for r in rows.values() if r["state"] == "wrong"][:30],
         "conversations": conversations,
     }, failed, start)
 
@@ -219,7 +218,7 @@ def _check_repeat(entry, rows):
         if not _alike(row["text"], entry["text"]):
             continue
         if row["state"] == "wrong" and _numbers(row["text"]) == _numbers(entry["text"]):
-            raise ValueError(f"用户说过这条不对，不要再记：{row['text']}")
+            raise ValueError(f"「{entry['subject']}」的这一条，用户标过不对，不要再记。")
         same = row["state"] == "current" and briefing._normalize(row["subject"]) == subject
         if same and row["id"] not in entry["replaces"] and not entry["distinct"]:
             raise ValueError(

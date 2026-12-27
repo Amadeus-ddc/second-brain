@@ -70,7 +70,7 @@ class Vault(unittest.TestCase):
         self.claude = self.home / ".claude/projects/书目整理" / (IDS["plain"] + ".jsonl")
         with closing(sqlite3.connect(self.codex)) as db, db:
             db.execute("ALTER TABLE threads ADD COLUMN cwd")
-            db.execute("ALTER TABLE threads ADD COLUMN first_user_message")
+            db.execute("ALTER TABLE threads ADD COLUMN first_user_message TEXT DEFAULT ''")
             db.execute("UPDATE threads SET cwd=?", (str(self.home / "Books/src"),))
         with closing(sqlite3.connect(self.t3)) as db, db:
             db.executescript("""
@@ -235,6 +235,39 @@ class Projects(Vault):
         self.assertEqual(later["conversations"][0]["answers"][0]["body"], "路线又有更新。")
         self.assertEqual(len(later["conversations"][0]["answers"]), 1)
         self.assertEqual(later["last"]["day"], DAY)
+
+    def test_marks_alone_are_no_quote_and_older_evidence_does_not_win(self):
+        entry = self.entry()
+        key = next(iter(entry["refs"]))
+        with self.assertRaises(ValueError):
+            self.save({**entry, "refs": {key: "****"}})
+        writer(self.home, "plain", int(NOW.timestamp()) + 60, "书已经借到了，明天去还。", 9)
+        later = NOW + timedelta(minutes=5)
+        self.save({**entry, "progress": "已经借到书", "refs": {key: "书已经借到了"}}, now=later)
+        with self.assertRaisesRegex(ValueError, "更新的答复"):
+            self.save(entry, now=later, until=NOW)
+        self.assertEqual(self.current()[0]["progress"], "已经借到书")
+
+    def test_adoption_keeps_the_header_readable_and_sees_what_became_private(self):
+        self.save(self.entry())
+        for empty in ("next_step:", "next_step:  # 待填写"):
+            self.page.write_text(TEXT.replace("next_step: 核对书目  # 保留备注", empty), encoding="utf-8")
+            data = yaml.safe_load(progress._rewrite(self.page.read_bytes(), "book", DAY, "去湖边", "- 一行")[0].decode().split("---")[1])
+            self.assertEqual(data["next_step"], "去湖边")
+        for extra in ("sources: [raw/audio/a.mp3]", "raw_path: ../raw/markdown/daily-diary-1.md", "sources: ['[[wiki/diary/a.md|甲]]']"):
+            self.page.write_text(TEXT.replace("project: book", "project: book\n" + extra), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "可见性"):
+                self.preview()
+        self.page.write_text(TEXT.replace("[index, demo]", "[' private ']"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "可见性"):
+            self.preview()
+
+    def test_titles_give_away_no_folder_link_or_unverified_words(self):
+        for value in ("-mnt-e-Books", "C--Users-Alice-Budget"):
+            self.assertEqual(local._title(value)[0], local.UNNAMED)
+        self.assertNotIn("token", local._title("https://example.org?token=abc", "https://example.org?token=abc")[0])
+        self.assertTrue(local._title("帮我改一下请假条", None)[1])
+        self.assertFalse(local._title("请假条修改", "帮我改一下")[1])
 
     def test_citations_width_and_replacement(self):
         entry = self.entry()
@@ -401,6 +434,7 @@ class Projects(Vault):
 class Commands(unittest.TestCase):
     def test_private_rejected_before_reading_vault(self):
         with patch.object(sys, "argv", ["brain", "--private", "projects", "read"]), \
+             patch.object(brain_cli, "ensure_workspace", side_effect=AssertionError), \
              patch.object(brain_cli, "refresh", side_effect=AssertionError), patch.object(brain_cli.os, "umask"):
             with self.assertRaisesRegex(ValueError, "私人"):
                 brain_cli.main()

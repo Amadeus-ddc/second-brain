@@ -232,7 +232,7 @@ test('the day says what is left in plain words and never renders markup from a r
     later: [item({ id: 'e'.repeat(12), state: 'later' })],
   }))
   assert.doesNotMatch(html, /<img/)
-  for (const text of ['09:15 整理', '今晚 21:00 截止', '连续 4 天', '来源有更新', '前几天没处理完的 1 件', '时间已过 1 件', '已处理 1 件', '报告里已有结果', '明天再看 1 件'])
+  for (const text of ['09:15 整理', '今晚 21:00 截止', '连续 4 天', '来源有更新', '前几天没处理完的 1 件', '时间已过 1 件', '已处理 1 件', '报告里已有结果', '推迟的 1 件'])
     assert.ok(html.includes(text), text)
   assert.ok(page(issueFor({ status: 'clear' })).includes('今天没有要处理的事。'))
   assert.ok(page(issueFor({ status: 'done' })).includes('今天的都处理完了。'))

@@ -234,14 +234,19 @@ def _context(root, day, db, *, writing=False):
     return doc, items
 
 
+def _lapsed(row, day):
+    """Unmentioned for a week. Something with a deadline still ahead waits for it instead."""
+    return max(row["last"], row["snooze"]) < agenda.shift(day, -7) and row["until"][:10] < day
+
+
 def _visible(records, day, *, include_later=False):
-    start, recent = agenda.shift(day, -7), agenda.shift(day, -30)
+    recent = agenda.shift(day, -30)
     for row in records.values():
         if row["first"] > day:
             continue
         if row["state"] == "open":
             # "Tomorrow" is a promise. The week starts again on the day it comes back.
-            if row["last"] > day or max(row["last"], row["snooze"]) < start:
+            if row["last"] > day or _lapsed(row, day):
                 continue
             if not include_later and row["snooze"] > day:
                 continue
@@ -321,8 +326,9 @@ def _validate(issue, payload):
     validated = []
     for group, is_settled in ((entries, False), (settled, True)):
         for entry in group:
-            if not isinstance(entry, dict) or not entry.get("id"):
-                raise ValueError('每条都要填写 id，延续事项用 read 返回的编号，新事项填 "new"。')
+            if not isinstance(entry, dict) or (is_settled and not entry.get("id")):
+                raise ValueError("settled 的每一条都要填写 read 返回的 id。")
+            entry = {**entry, "id": entry.get("id") or "new"}  # Older prompts never asked for one.
             uid = entry["id"]
             if uid != "new" or is_settled:
                 agenda.identifier(uid)
@@ -397,7 +403,7 @@ def save(root, issue, payload):
                 if settling or entry.get("reopen") is not True or not refs:
                     continue
                 agenda.change(db, uid, "reopen", day, now)
-            elif max(old["last"], old["snooze"]) < agenda.shift(day, -7):
+            elif _lapsed(old, day):
                 raise ValueError(f"事项 {uid} 已超出七天，请重新 read 核对编号。")
             if old and old.get("unsaved"):
                 agenda.remember(db, old, old["first"], old["origin"])
@@ -418,6 +424,10 @@ def save(root, issue, payload):
             }
             if not settling:
                 count += 1
+        # The next days only have the store to go by. Keep there which reports have changed since.
+        for uid, row in merged.items():
+            cited = row.get("fingerprints", {})
+            agenda.mark_stale(db, uid, day, any(current.get(k) != v for k, v in cited.items()))
         doc = {
             "format": 2, "day": day, "edition": edition_id(issue), "revisions": current,
             "known": sorted(set(previous.get("known", previous["revisions"])) | set(current)),
@@ -488,8 +498,9 @@ def _display(entry, record, day, today, current):
         "days": agenda.days(record, day), "first": record.get("first", day),
         "state": state, "by": record.get("by", "you"), "reason": record.get("reason", ""),
         "back": bool(record.get("snooze")) and record["snooze"] == day,
+        "again": record.get("snooze", "") if state == "later" else "",
         "action": record.get("action") or 0,
-        "recheck": any(current.get(k) != v for k, v in fingerprints.items()),
+        "recheck": bool(record.get("stale")) or any(current.get(k) != v for k, v in fingerprints.items()),
         "excerpt": bool(entry.get("excerpt", False)),
     }
 
@@ -534,7 +545,11 @@ def highlights(root, issue):
         record = records.get(uid)
         if record and not history:
             # The day's file keeps the wording of its time. The record may have been reworded since.
-            entry = {**entry, **{k: record[k] for k in ("kind", "title", "detail", "until")}}
+            words = {k: record[k] for k in ("kind", "title", "detail", "until")}
+            if any(entry[k] != v for k, v in words.items()):
+                # New words come with their own evidence. The old quotes no longer support them.
+                entry = {**entry, "from": record["origin"], "fingerprints": {}}
+            entry = {**entry, **words}
         item = _display(entry, record, day, today, current)
         if item["recheck"]:
             focus["partial"] = True
@@ -562,7 +577,9 @@ def highlights(root, issue):
         focus[group].sort(key=lambda v: (KINDS.index(v["kind"]), v["until"] or "9999"))
     if focus["items"] or focus["carry"]:
         focus["status"] = "ready"
-    elif focus["handled"] or focus["later"]:
+    elif focus["later"]:
+        focus["status"] = "later"
+    elif focus["handled"]:
         focus["status"] = "done"
     else:
         focus["status"] = "clear" if doc else "pending"
@@ -574,14 +591,16 @@ def with_highlights(root, feed, issue):
     focus = highlights(root, issue)
     # Before the first report arrives yesterday is worth another look, unless something is due
     # today, or was put off until today.
-    due = focus["items"] or any(item["back"] for item in focus["carry"])
+    due = focus["items"] or any(
+        item["back"] or item["until"][:10] == issue["day"] for item in focus["carry"]
+    )
     if issue["day"] == issue["today"] and not revisions(issue) and not due:
         yesterday = agenda.shift(issue["day"], -1)
         doc = load(root, yesterday)
         if doc and doc["items"]:
             past = highlights(root, feed.edition(yesterday))
             if past["items"]:
-                focus = {**past, "status": "recap"}
+                focus = {**past, "status": "recap", "gaps": focus["gaps"], "waiting": focus["waiting"]}
     return {**issue, "focus": focus}
 
 

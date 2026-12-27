@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -154,6 +155,8 @@ class Agenda(unittest.TestCase):
             self.assertEqual(len(origin), 8)
             self.assertEqual(origin[0]["day"], agenda.shift(DAY, 7))
         folder = self.root / ".second-brain"
+        if os.name == "nt":
+            return  # Windows keeps no such bits.
         self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
         self.assertEqual((folder / "agenda.sqlite3").stat().st_mode & 0o777, 0o600)
 
@@ -178,10 +181,6 @@ class Agenda(unittest.TestCase):
             self.save()
 
     def test_width_count_and_duplicate_feedback(self):
-        row = new()
-        del row["id"]
-        with self.assertRaisesRegex(ValueError, "id.*new"):
-            self.save(row)
         self.save(new("甲" * 23 + "AB", detail="a" * 98 + "，"))
         for entry, error in ((new("甲" * 23 + "ABC"), "title.*24"),
                              (new("图书", detail="a" * 99 + "中"), "detail.*50")):
@@ -394,6 +393,48 @@ class Agenda(unittest.TestCase):
         self.assertEqual(briefing.badge(self.root, self), 1)
         self.assertEqual(briefing.badge(self.root, self, own=2), 3)
 
+    def test_a_deadline_still_ahead_keeps_its_place_and_opens_its_day(self):
+        until = agenda.shift(DAY, 12)
+        uid = self.create(kind="do", until=until + " 08:00")
+        self.save(new("湖边新开了步道", kind="watch"))
+        self.rows = []
+        for offset in (7, 8, 12):
+            self.today = agenda.shift(DAY, offset)
+            self.assertEqual([v["id"] for v in self.focus()["carry"] if v["until"]], [uid] if offset < 12 else [])
+            self.assertIn(uid, [v["id"] for v in self.read()["open"]])
+        self.today = agenda.shift(DAY, 13)
+        self.assertFalse(self.read()["open"])
+        # Yesterday had something to say, and today's reports are not in. Today's deadline still leads.
+        self.rows, self.today = [REPORT.copy()], agenda.shift(DAY, 11)
+        self.save(new("读书会换了地方", kind="watch"))
+        self.rows, self.today = [], until
+        early = {**self.edition(), "time": "07:00"}
+        focus = briefing.with_highlights(self.root, self, early)["focus"]
+        self.assertEqual((focus["status"], [v["id"] for v in focus["carry"]]), ("ready", [uid]))
+
+    def test_a_prompt_from_before_ids_still_works(self):
+        row = new()
+        del row["id"]
+        self.save(row)
+        self.assertRegex(self.focus()["items"][0]["id"], "^[a-f0-9]{12}$")
+
+    def test_put_off_is_not_done(self):
+        uid = self.create()
+        self.assertEqual(self.mark(uid, "later")["status"], "later")
+        item, = self.focus()["later"]
+        self.assertEqual(item["again"], agenda.shift(DAY, 1))
+
+    def test_a_changed_source_is_still_flagged_the_next_day(self):
+        uid = self.create()
+        self.rows[0]["body"] = "清单不用核对了。" + QUOTE
+        self.save()
+        self.today = agenda.shift(DAY, 1)
+        self.rows = []
+        self.assertTrue(next(v for v in self.focus()["carry"] if v["id"] == uid)["recheck"])
+        self.rows = [REPORT.copy()]
+        self.save(new(id=uid))
+        self.assertFalse(self.focus()["items"][0]["recheck"])
+
     def test_invalid_operation_and_symlink(self):
         uid = self.create()
         for invalid, action in ((uid, "erase"), ("../bad", "mute"), ("0" * 12, "undo")):
@@ -403,7 +444,10 @@ class Agenda(unittest.TestCase):
         target.write_text("keep")
         path = self.root / ".second-brain/agenda.sqlite3"
         path.unlink()
-        path.symlink_to(target)
+        try:
+            path.symlink_to(target)
+        except OSError:
+            self.skipTest("needs permission to create links")
         with self.assertRaises(ValueError):
             self.save()
         self.assertEqual(target.read_text(), "keep")

@@ -19,6 +19,7 @@ import {
   panel,
   composer,
   projectArt,
+  projectStep,
   toast,
   problem,
   openTasks,
@@ -92,7 +93,7 @@ function own(note, live) {
 }
 // The button carries the decision it takes back, so another window's newer one is left alone.
 function settled(item, live) {
-  const label = item.state === 'later' ? '明天再看' : item.state === 'muted' ? '不再提醒' : '完成'
+  const label = item.state === 'later' ? (item.again > dateOffset(1, issue.today) ? short(item.again) + ' 再提醒' : '明天再看') : item.state === 'muted' ? '不再提醒' : '完成'
   return `<li><span>${h(item.title)}</span><small>${item.by === 'report' ? '报告里已有结果：' + h(clip(item.reason, 40)) : label}</small>
     ${live && item.action ? `<button type="button" class="text-btn" data-act="mark" data-id="${h(item.id)}" data-mark="undo" data-expect="${item.action}">撤销</button>` : ''}</li>`
 }
@@ -112,8 +113,9 @@ export function agenda() {
   const live = current && !S.desk.readOnly
   const { action, watch, elapsed } = priorityGroups(issue)
   const open = [...action, ...watch]
-  const mine = current ? openTasks() : []
-  const due = current ? dueNow().length : 0
+  // What the reader wrote down does not wait for the reports.
+  const mine = day === today ? openTasks() : []
+  const due = day === today ? dueNow().length : 0
   const next = upcoming()
   // "Nothing to do" only holds for the sources that were read.
   const named = (keys) => (keys || []).map((key) => names[key] || key).join('、')
@@ -136,18 +138,19 @@ export function agenda() {
             ? '今天的内容还没到。'
             : '这天没有记录。',
     clear: (unread ? `读到的里面没有要处理的事。${unread}。` : nothing) + later,
+    later: '今天没有别的要处理，推迟的到时候再提醒。' + (unread ? unread + '。' : '') + later,
     done: (unread || later ? '整理出来的都处理完了。' : '今天的都处理完了。') + (unread ? unread + '。' : '') + later,
   }[focus.status]
   const title = focus.status === 'recap' ? '先看昨天的' : day === today ? '要处理的' : '那天要处理的'
   const lead = focus.status === 'recap' ? `<p class="lead">今天的还没到${next ? '，预计 ' + next + ' 起更新' : ''}。</p>` : ''
   return `<div class="sec"><h2>${title}</h2>${focus.written ? `<span>${h(focus.written.slice(11))} 整理${focus.partial ? '，之后有新内容' : ''}</span>` : ''}</div>
     ${lead}
-    ${open.length || mine.length ? `<ul class="todo">${open.map((v) => row(v, { live })).join('')}${mine.map((v) => own(v, live)).join('')}</ul>` : blank ? `<p class="clear">${icon(unread || later ? 'info' : 'check', 18)}${h(blank)}</p>` : ''}
+    ${open.length || mine.length ? `<ul class="todo">${open.map((v) => row(v, { live })).join('')}${mine.map((v) => own(v, !S.desk.readOnly)).join('')}</ul>` : blank ? `<p class="clear">${icon(unread || later ? 'info' : 'check', 18)}${h(blank)}</p>` : ''}
     ${fold(`前几天没处理完的 ${focus.carry.length} 件`, focus.carry.map((v) => row(v, { live })), 'todo', !open.length)}
     ${due ? `<a class="due-reading" href="#library?role=due">${icon('clock', 16)}${due} 篇到了重读的日子${icon('right', 14)}</a>` : ''}
     ${fold(`时间已过 ${elapsed.length} 件`, elapsed.map((v) => row(v, { live, past: true })))}
     ${fold(`已处理 ${focus.handled.length} 件`, focus.handled.map((v) => settled(v, live)), 'settled')}
-    ${fold(`明天再看 ${focus.later.length} 件`, focus.later.map((v) => settled(v, live)), 'settled')}`
+    ${fold(`推迟的 ${focus.later.length} 件`, focus.later.map((v) => settled(v, live)), 'settled')}`
 }
 function summary() {
   const { focus, today, day } = issue
@@ -214,7 +217,7 @@ export function projectLine(p) {
 function talks(threads) {
   const rows = threads.filter((t) => t.time.slice(0, 10) < issue.today)
   const last = rows[0]?.time.slice(0, 10)
-  if (!last) return ''
+  if (!last) return threads.length ? '<p class="talk-list"><a href="#chats">以前的结论</a></p>' : ''
   const title = last === dateOffset(-1, issue.today) ? '昨天跟 AI 聊的' : '最近跟 AI 聊的'
   return `<div class="talk-list"><div class="sec"><h2>${title}</h2><a href="#chats">以前的结论</a></div>
     ${rows
@@ -238,7 +241,7 @@ export async function overview(data, epoch) {
   issue = data
   const list = projects.length
     ? projects.slice().sort((a, b) => (b.live?.time || b.day).localeCompare(a.live?.time || a.day))
-    : S.home.projects.map((p) => ({ ...p, page: p.vault_path, progress: p.next_step || p.summary, day: p.updated || p.date || '' }))
+    : S.home.projects.map((p) => ({ ...p, page: p.vault_path, progress: projectStep(p).state === '已完成' ? p.summary : p.next_step || p.summary, day: p.updated || p.date || '' }))
   return `${dayHead(data)}${S.home.demo ? '<p class="demo-hint">示例库，下面的内容都是虚构的。运行 <code>./brain open</code> 打开自己的资料库。</p>' : ''}
     <div class="cols"><section aria-label="要处理的"><div id="agenda">${agenda()}</div>${now ? talks(dialogs) : ''}</section>
     <aside>${now ? `<div class="sec"><h2>项目</h2><a href="#projects">全部</a></div><div class="proj">${list.slice(0, 5).map(projectLine).join('')}</div>` : ''}

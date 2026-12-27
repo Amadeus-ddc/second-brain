@@ -161,6 +161,7 @@ class InboxTools:
             "items": [_entry(v) for v in focus["items"]],
             "unfinished_from_before": [_entry(v) for v in focus["carry"]],
             "handled": [briefing.hide_codes(v["title"]) for v in focus["handled"]],
+            "put_off": [{"title": briefing.hide_codes(v["title"]), "until_day": v["again"]} for v in focus["later"]],
             # Without these, "nothing to do" would only describe what happened to arrive.
             "unread_sources": [SOURCES[key][0] + "（没读全）" for key in focus["gaps"]]
             + [SOURCES[key][0] + "（还没到）" for key in focus["waiting"]],

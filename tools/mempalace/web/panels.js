@@ -593,6 +593,7 @@ function settingsContent() {
         ? '<p class="hint">当前为只读模式。</p>'
         : `<div class="pref-row">
       <span>记住阅读位置</span><button role="switch" aria-label="记住阅读位置" aria-checked="${history}" data-act="record"><i></i></button></div>
+      ${personal ? `<div class="pref-row"><span>启动时先看「今天」</span><button role="switch" aria-label="启动时先看「今天」" aria-checked="${!!S.desk.preferences.startInbox}" data-act="start-inbox"><i></i></button></div>` : ''}
       ${S.desk.history.length ? `<button class="text-btn quiet" data-act="clear-history">清除阅读记录（${S.desk.history.length}）</button>` : ''}`
     }
     <div class="type-sample">${h(clip($('#body-copy p')?.textContent.trim() || S.article?.title || '纸上得来终觉浅，绝知此事要躬行。', 38))}</div>`
@@ -1004,6 +1005,7 @@ export async function handle(btn) {
   if (act === 'copy-brief') return copyBrief()
   if (act === 'dismiss') return panel.close()
   if (act === 'set') return changePreferences({ [key]: value })
+  if (act === 'start-inbox') return changePreferences({ startInbox: !S.desk.preferences.startInbox })
   if (act === 'record') return changePreferences({ history: !S.desk.preferences.history })
   if (act === 'larger' || act === 'smaller')
     return changePreferences({ size: S.desk.preferences.size + (act === 'larger' ? 1 : -1) })

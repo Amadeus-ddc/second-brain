@@ -56,7 +56,7 @@ export function render({ projects: found, notes = [] }, edit) {
       title: p.title,
       page: p.vault_path,
       progress: p.summary,
-      next: projectStep(p).text,
+      next: projectStep(p).state === '已完成' ? '' : projectStep(p).text,
       day: p.updated || p.date || '',
     }))
   rows = [...found, ...others].sort((a, b) => (b.live?.time || b.day).localeCompare(a.live?.time || a.day))

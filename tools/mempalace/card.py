@@ -64,9 +64,10 @@ def render(focus, rows, projects, today, now):
         "pending": "今天的还没整理好，先把已经到的列在这里。" if items else "今天的还没整理好。",
         "recap": "今天的还没到，先看昨天的。",
         "clear": "读到的里面没有要处理的事。" if unread else "今天没有要处理的事。",
+        "later": "今天没有别的要处理，推迟的到时候再提醒。",
         "done": "整理出来的都处理完了。" if unread else "今天的都处理完了。",
     }.get(focus["status"], "")
-    if focus["status"] in ("clear", "done"):
+    if focus["status"] in ("clear", "done", "later"):
         if unread:
             lead += unread + "。"
         if focus.get("written") and focus.get("partial"):

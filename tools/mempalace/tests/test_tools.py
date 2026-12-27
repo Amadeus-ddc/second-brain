@@ -47,6 +47,8 @@ class Tools(unittest.TestCase):
         self.now = dt.datetime.now(LOCAL)
         self.day = self.now.date().isoformat()
         seed(self.home, self.now)
+        with closing(sqlite3.connect(self.home / ".codex/state_5.sqlite")) as db, db:
+            db.execute("ALTER TABLE threads ADD COLUMN first_user_message TEXT DEFAULT ''")
         self.reach = linked(self.home)
         self.tools = InboxTools(self.home, PUBLIC, self.reach)
 

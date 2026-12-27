@@ -170,6 +170,10 @@ async function draw({ reload = false, stay = false, changed = false } = {}) {
     if (!S.home || reload) await load()
     else if (!changed) await refreshDesk()
     if (epoch !== S.epoch) return
+    if (!previous && launched && view === 'inbox' && !S.desk.preferences.startInbox) {
+      history.replaceState(history.state, '', '#library')
+      return draw()
+    }
     preferences()
     chrome()
     const result = await screens[view](params, epoch)
