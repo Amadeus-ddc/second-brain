@@ -254,10 +254,12 @@ class Projects(Vault):
             self.page.write_text(TEXT.replace("next_step: 核对书目  # 保留备注", empty), encoding="utf-8")
             data = yaml.safe_load(progress._rewrite(self.page.read_bytes(), "book", DAY, "去湖边", "- 一行")[0].decode().split("---")[1])
             self.assertEqual(data["next_step"], "去湖边")
-        for extra in ("sources: [raw/audio/a.mp3]", "raw_path: ../raw/markdown/daily-diary-1.md", "sources: ['[[wiki/diary/a.md|甲]]']"):
+        for extra in ("sources: [raw/audio/a.mp3]", "raw_path: ../raw/markdown/daily-diary-1.md"):
             self.page.write_text(TEXT.replace("project: book", "project: book\n" + extra), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "可见性"):
                 self.preview()
+        self.page.write_text(TEXT.replace("project: book", "project: book\nsources: ['[[wiki/diary/a.md|甲]]']"), encoding="utf-8")
+        self.preview()
         self.page.write_text(TEXT.replace("[index, demo]", "[' private ']"), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "可见性"):
             self.preview()
